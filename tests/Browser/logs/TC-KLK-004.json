@@ -1,0 +1,38 @@
+{
+    "id": "TC-KLK-004",
+    "modul": "Pendaftaran Pasien Baru Mandiri (Pengganti Delete)",
+    "pic": "Nayla",
+    "skenario": "Menguji fitur pendaftaran pasien baru secara mandiri melalui modal + Daftar Pasien Baru pada halaman login.php (pengganti Delete karena fitur Delete pasien tidak tersedia di sistem).",
+    "precondition": "Berada di halaman login.php tanpa sesi aktif; fitur Delete pasien tidak tersedia sehingga diuji alur CREATE pasien baru mandiri.",
+    "steps": [
+        "Buka halaman login.php.",
+        "Klik tombol + Daftar Pasien Baru untuk membuka #modalDaftar.",
+        "Isi seluruh field pendaftaran mandiri (Nama, NIK, Tanggal Lahir, Gender, No. HP, Alamat, Keluhan).",
+        "Klik Daftar Sekarang & Dapatkan No. RM.",
+        "Verifikasi redirect ke dashboard_pasien.php?register=success dan banner sukses tampil.",
+        "Verifikasi record pasien & kunjungan baru tersimpan di database MySQL lalu bersihkan data uji di teardown."
+    ],
+    "executed_steps": [
+        "[01:44:59] Membuka halaman login.php",
+        "[01:45:02] Mengklik tombol + Daftar Pasien Baru",
+        "[01:45:02] Mengisi formulir pendaftaran pasien baru mandiri",
+        "[01:45:03] Menekan tombol Daftar Sekarang & Dapatkan No. RM"
+    ],
+    "input": {
+        "reg_nama": "Test Mandiri 989913",
+        "reg_nik": "3200990000989913",
+        "reg_tgl_lahir": "1997-03-15",
+        "reg_gender": "Perempuan",
+        "reg_no_hp": "089811989913",
+        "reg_alamat": "Jl. Pendaftaran Mandiri No. 989913",
+        "reg_keluhan": "Pembersihan karang gigi uji mandiri"
+    },
+    "expected": "Pasien baru otomatis masuk ke dashboard_pasien.php?register=success, tampil notifikasi pendaftaran berhasil, serta data pasien dan kunjungan awal tersimpan di tabel pasien & kunjungan.",
+    "actual": "Pendaftaran mandiri berhasil untuk 'Test Mandiri 989913' (ID DB: 49), auto-login ke dashboard_pasien.php?register=success, dan kunjungan berstatus 'Menunggu' tersimpan di database.",
+    "status": "PASSED",
+    "keterangan": "Pengujian berhasil menggantikan TC Delete (yang tidak tersedia) dengan memverifikasi alur nyata pendaftaran pasien baru mandiri hingga penyimpanan database.",
+    "catatan": "Positive Case (Pengganti TC Delete yang tidak tersedia)",
+    "tanggal_uji": "2026-12-11 01:45:03",
+    "duration_sec": 5.98,
+    "screenshot": "..\/screenshots\/TC-KLK-004_passed.png"
+}

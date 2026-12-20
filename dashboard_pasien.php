@@ -2,8 +2,12 @@
 session_start();
 include 'koneksi.php';
 
-// Ambil ID pasien dari session jika ada, atau default ke pasien Budi Santoso (RM-0891) untuk kemudahan demo
-$id_pasien = isset($_SESSION['id_pasien']) ? intval($_SESSION['id_pasien']) : 1;
+// Proteksi POV Pasien: Wajib login menggunakan akun Pasien
+if (!isset($_SESSION['id_pasien'])) {
+    header("Location: login.php?akses=wajib_login");
+    exit;
+}
+$id_pasien = intval($_SESSION['id_pasien']);
 
 // Handle Update Data Pasien
 $pesan_sukses = "";
@@ -15,18 +19,28 @@ if (isset($_POST['update_profil'])) {
     $no_hp_baru = mysqli_real_escape_string($koneksi, $_POST['no_hp']);
     $keluhan_baru = mysqli_real_escape_string($koneksi, $_POST['keluhan']);
     $detail_keluhan_baru = mysqli_real_escape_string($koneksi, $_POST['detail_keluhan']);
+    $password_baru = trim((string)($_POST['password_baru'] ?? ''));
+
+    $pwdSql = "";
+    if ($password_baru !== '') {
+        $hashBaru = mysqli_real_escape_string($koneksi, password_hash($password_baru, PASSWORD_BCRYPT));
+        $pwdSql = ", password = '$hashBaru'";
+    }
 
     mysqli_query($koneksi, "UPDATE pasien SET 
         alamat = '$alamat_baru', 
         no_hp = '$no_hp_baru', 
-        detail_keluhan = '$detail_keluhan_baru' 
+        detail_keluhan = '$detail_keluhan_baru'
+        $pwdSql 
         WHERE id_pasien = '$id_pasien'");
 
     // Update keluhan pada kunjungan hari ini / aktif
     if (!empty($keluhan_baru)) {
         mysqli_query($koneksi, "UPDATE kunjungan SET keluhan = '$keluhan_baru' WHERE id_pasien = '$id_pasien' ORDER BY id_kunjungan DESC LIMIT 1");
     }
-    $pesan_sukses = "Data profil dan keluhan berhasil diperbarui!";
+    $pesan_sukses = $password_baru !== ''
+        ? "Data profil, keluhan, dan kata sandi baru berhasil diperbarui secara real-time!"
+        : "Data profil dan keluhan berhasil diperbarui!";
 }
 
 // Handle Ambil Antrean Baru
@@ -645,6 +659,22 @@ $detail_keluhan = !empty($pasien['detail_keluhan'])
 
     <div class="container">
 
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#ffffff; padding:10px 18px; border-radius:12px; border:1px solid #e2e8f0; box-shadow:0 2px 6px rgba(15,23,42,0.03);">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='login_utama.php'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:6px 14px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">← Kembali</button>
+                <span style="font-size:12.5px; font-weight:700; color:#475569;">Portal Pasien Mandiri • Praktek Mandiri drg. Azwari</span>
+            </div>
+            <a href="monitor_antrean.php" target="_blank" style="background:#e0f2fe; color:#0369a1; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:700; text-decoration:none;">📺 Lihat Antrean TV</a>
+        </div>
+
+        <!-- NOTIFIKASI PERINGATAN JIKA PASIEN MENCOBA MASUK KE HALAMAN STAF/DOKTER/ADMIN -->
+        <?php if (isset($_GET['peringatan']) && $_GET['peringatan'] === 'akses_terbatas'): ?>
+            <div style="background:#fee2e2; color:#991b1b; padding:12px 18px; border-radius:10px; font-size:13px; font-weight:600; border-left:4px solid #ef4444; display:flex; justify-content:space-between; align-items:center;">
+                <span>⚠️ <strong>Akses Dibatasi:</strong> Anda saat ini masuk sebagai <strong>Pasien</strong>. Akun pasien tetap hanya dapat mengakses Portal Pasien Mandiri dan tidak dapat membuka halaman Dokter, Petugas Loket, maupun Admin.</span>
+                <span style="cursor:pointer;" onclick="this.parentElement.style.display='none';">&times;</span>
+            </div>
+        <?php endif; ?>
+
         <!-- NOTIFIKASI SUKSES JIKA ADA PERUBAHAN DATA -->
         <?php if (!empty($pesan_sukses)): ?>
             <div class="alert-success-banner">
@@ -983,9 +1013,18 @@ $detail_keluhan = !empty($pasien['detail_keluhan'])
                     <input type="text" name="keluhan" value="<?php echo htmlspecialchars($judul_keluhan); ?>" required style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
                 </div>
 
-                <div style="margin-bottom: 16px;">
+                <div style="margin-bottom: 12px;">
                     <label style="display:block; font-size: 12px; font-weight: 700; margin-bottom: 4px;">Detail Riwayat / Catatan Gejala Tambahan:</label>
                     <textarea name="detail_keluhan" rows="3" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;"><?php echo htmlspecialchars($detail_keluhan); ?></textarea>
+                </div>
+
+                <div style="margin-bottom: 16px;">
+                    <label style="display:block; font-size: 12px; font-weight: 700; margin-bottom: 4px;">Ubah Kata Sandi Login (Opsional, minimal 4 karakter):</label>
+                    <input type="password" id="editPatientPwd" name="password_baru" minlength="4" placeholder="Kosongkan jika tidak ingin mengganti sandi" style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px;">
+                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:#334155; margin-top:6px; cursor:pointer;">
+                        <input type="checkbox" onchange="document.getElementById('editPatientPwd').type = this.checked ? 'text' : 'password';" style="accent-color:#0077ff;">
+                        Tampilkan Kata Sandi
+                    </label>
                 </div>
 
                 <button type="submit" name="update_profil" class="btn-primary-action" style="width:100%; justify-content:center;">

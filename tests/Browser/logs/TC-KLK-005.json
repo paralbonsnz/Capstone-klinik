@@ -1,0 +1,33 @@
+{
+    "id": "TC-KLK-005",
+    "modul": "Logout Pasien",
+    "pic": "Nayla",
+    "skenario": "Menguji proses keluar dari akun pasien melalui tombol Keluar (logout.php) dan memastikan sesi login berakhir.",
+    "precondition": "Pasien uji berada dalam status login aktif di halaman dashboard_pasien.php.",
+    "steps": [
+        "Login sebagai pasien uji ke dashboard_pasien.php.",
+        "Verifikasi nama pasien uji tampil di dashboard.",
+        "Klik tombol Keluar (logout.php).",
+        "Verifikasi browser diarahkan ke login.php.",
+        "Akses ulang login.php untuk memastikan tidak terjadi auto-redirect ke dashboard (session sudah hancur).",
+        "Verifikasi data sesi pasien uji tidak lagi aktif di dashboard_pasien.php."
+    ],
+    "executed_steps": [
+        "[01:44:52] Login sebagai pasien uji",
+        "[01:44:56] Mengklik tombol Keluar (logout.php)",
+        "[01:44:57] Mengakses ulang login.php untuk membuktikan sesi telah hancur (tidak auto-redirect)",
+        "[01:44:57] Memeriksa bahwa pasien uji tidak lagi aktif pada sesi setelah logout"
+    ],
+    "input": {
+        "akun_login": "089900989233",
+        "aksi": "Klik tombol Keluar (logout.php)"
+    },
+    "expected": "Browser diarahkan ke halaman login.php, sesi PHP $_SESSION[id_pasien] berakhir, akses ulang ke login.php tetap di form login, dan akun pasien uji tidak lagi aktif.",
+    "actual": "Setelah klik Keluar, browser diarahkan ke login.php, akses ulang login.php tidak auto-redirect, dan profil 'Pasien Automated Test 989233' tidak lagi aktif di sesi.",
+    "status": "PASSED",
+    "keterangan": "Pengujian berhasil karena logout.php menghancurkan session login pasien dan mengembalikan pengguna ke halaman login.",
+    "catatan": "Positive Case",
+    "tanggal_uji": "2026-12-11 01:44:57",
+    "duration_sec": 6.05,
+    "screenshot": "..\/screenshots\/TC-KLK-005_passed.png"
+}

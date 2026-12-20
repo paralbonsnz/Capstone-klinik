@@ -1,4 +1,7 @@
 <?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 header('Content-Type: application/json; charset=utf-8');
 include 'koneksi.php';
 
@@ -24,8 +27,8 @@ if ($aksi === 'get_antrean_publik' || $aksi === '') {
         $sedang_dipanggil = [
             'id_kunjungan'   => (int)$r['id_kunjungan'],
             'nomor_antrean'  => $r['nomor_antrean'] ?: 'A-001',
-            'poli_tujuan'    => $r['poli_tujuan'] ?: 'Poli Umum',
-            'loket_meja'     => $r['loket_meja'] ?: 'Ruang Pemeriksaan',
+            'poli_tujuan'    => $r['poli_tujuan'] ?: 'Ruangan Pemeriksaan',
+            'loket_meja'     => $r['loket_meja'] ?: 'Ruangan Pemeriksaan',
             'nama_mask'      => $nama_mask,
             'hp_mask'        => $hp_mask,
             'jenis_pasien'   => !empty($r['status_bpjs']) ? $r['status_bpjs'] : 'BPJS / Umum',
@@ -42,7 +45,7 @@ if ($aksi === 'get_antrean_publik' || $aksi === '') {
             'urutan'         => $pos++,
             'id_kunjungan'   => (int)$rb['id_kunjungan'],
             'nomor_antrean'  => $rb['nomor_antrean'],
-            'poli_tujuan'    => $rb['poli_tujuan'] ?: 'Poli Umum',
+            'poli_tujuan'    => $rb['poli_tujuan'] ?: 'Ruangan Pemeriksaan',
             'status'         => 'MENUNGGU',
             'estimasi'       => ($pos == 2) ? 'SIAP-SIAP' : 'Estimasi 5-10 mnt'
         ];
@@ -94,8 +97,80 @@ if ($aksi === 'get_antrean_publik' || $aksi === '') {
     exit;
 }
 
-// 2. Aksi Admin/Petugas untuk memperbarui status antrean
+// 2. Ambil daftar lengkap & statistik antrean hari ini (khusus Staf: Admin, Dokter, Petugas)
+if ($aksi === 'get_antrean_hari_ini') {
+    if (!in_array($_SESSION['staf_role'] ?? '', ['petugas', 'admin', 'dokter'], true)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Akses ditolak.']);
+        exit;
+    }
+    $today = date('Y-m-d');
+    $q_stat = mysqli_query($koneksi, "SELECT 
+        COUNT(*) as total_ambil,
+        SUM(CASE WHEN status_antrean = 'Menunggu' THEN 1 ELSE 0 END) as menunggu,
+        SUM(CASE WHEN status_antrean = 'Dipanggil' THEN 1 ELSE 0 END) as dipanggil,
+        SUM(CASE WHEN status_antrean = 'Diperiksa' THEN 1 ELSE 0 END) as diperiksa,
+        SUM(CASE WHEN status_antrean = 'Selesai' THEN 1 ELSE 0 END) as selesai,
+        SUM(CASE WHEN status_antrean = 'Batal' THEN 1 ELSE 0 END) as batal
+        FROM kunjungan WHERE DATE(tanggal_kunjungan) = '$today'");
+    $stat = mysqli_fetch_assoc($q_stat);
+
+    $q_list = mysqli_query($koneksi, "SELECT k.id_kunjungan, k.id_pasien, k.nomor_antrean, k.poli_tujuan, k.loket_meja, k.status_antrean, k.keluhan, k.tanggal_kunjungan, k.waktu_panggil, p.nama_lengkap, p.tanggal_lahir, p.gender, p.status_bpjs
+        FROM kunjungan k
+        JOIN pasien p ON k.id_pasien = p.id_pasien
+        WHERE DATE(k.tanggal_kunjungan) = '$today'
+        ORDER BY 
+            CASE 
+                WHEN k.status_antrean = 'Dipanggil' THEN 1
+                WHEN k.status_antrean = 'Diperiksa' THEN 2
+                WHEN k.status_antrean = 'Menunggu' THEN 3
+                WHEN k.status_antrean = 'Selesai' THEN 4
+                ELSE 5 
+            END,
+            k.id_kunjungan ASC");
+    $antrean = [];
+    while ($r = mysqli_fetch_assoc($q_list)) {
+        $antrean[] = [
+            'id_kunjungan'  => (int)$r['id_kunjungan'],
+            'id_pasien'     => (int)$r['id_pasien'],
+            'nomor_antrean' => $r['nomor_antrean'] ?: 'A-000',
+            'nama_lengkap'  => $r['nama_lengkap'],
+            'tgl_lahir_fmt' => !empty($r['tanggal_lahir']) ? date('d M Y', strtotime($r['tanggal_lahir'])) : '-',
+            'gender'        => $r['gender'] ?: '-',
+            'status_bpjs'   => $r['status_bpjs'] ?: 'Umum',
+            'keluhan'       => $r['keluhan'] ?: '-',
+            'poli_tujuan'   => $r['poli_tujuan'] ?: 'Ruangan Pemeriksaan',
+            'loket_meja'    => $r['loket_meja'] ?: ($r['poli_tujuan'] ?: 'Ruangan Pemeriksaan'),
+            'status_antrean'=> $r['status_antrean'],
+            'waktu_daftar'  => date('H:i', strtotime($r['tanggal_kunjungan'])) . ' WIB',
+            'waktu_masuk'   => date('d M Y, H:i', strtotime($r['tanggal_kunjungan'])),
+            'waktu_panggil' => $r['waktu_panggil'] ?: '',
+        ];
+    }
+
+    echo json_encode([
+        'status'  => 'success',
+        'tanggal' => $today,
+        'stat'    => [
+            'total_ambil' => (int)($stat['total_ambil'] ?? 0),
+            'menunggu'    => (int)($stat['menunggu'] ?? 0),
+            'dipanggil'   => (int)($stat['dipanggil'] ?? 0),
+            'diperiksa'   => (int)($stat['diperiksa'] ?? 0),
+            'selesai'     => (int)($stat['selesai'] ?? 0),
+            'batal'       => (int)($stat['batal'] ?? 0),
+        ],
+        'antrean' => $antrean,
+    ]);
+    exit;
+}
+
+// 3. Aksi Admin/Petugas/Dokter untuk memperbarui status antrean
 if ($aksi === 'update_status') {
+    if (!in_array($_SESSION['staf_role'] ?? '', ['petugas', 'admin', 'dokter'], true)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Silakan login sebagai Staf atau Dokter terlebih dahulu.']);
+        exit;
+    }
     $id_kunjungan = isset($_POST['id_kunjungan']) ? (int)$_POST['id_kunjungan'] : 0;
     $status_baru  = isset($_POST['status']) ? mysqli_real_escape_string($koneksi, $_POST['status']) : '';
     $loket_meja   = isset($_POST['loket_meja']) ? mysqli_real_escape_string($koneksi, $_POST['loket_meja']) : '';

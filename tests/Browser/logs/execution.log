@@ -1,0 +1,29 @@
+[2026-12-11 01:19:17] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | FAILED (2.50s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:20:40] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | FAILED (2.64s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:39:33] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | PASSED (6.02s) - Browser berhasil diarahkan ke http://localhost/Capstone-klinik/dashboard_pasien.php dan menampilkan nama pasien 'Pasien Automated Test 956987' beserta No. RM 'RM-TST956987'.
+[2026-12-11 01:41:01] TC-KLK-002 | Dashboard Pasien | PIC: Nayla | PASSED (5.44s) - Seluruh 13 komponen Dashboard Pasien untuk 'Pasien Automated Test 965761' (RM-TST965761) serta modal Kartu Pasien Digital tampil lengkap dan cocok dengan tabel pasien & kunjungan di database.
+[2026-12-11 01:41:08] TC-KLK-003 | Edit Data Pasien (Perbarui Data) | PIC: Nayla | PASSED (7.25s) - Data pasien ID 34 berhasil diperbarui di UI dan terkonfirmasi tersimpan di database (no_hp='089911223344', alamat='Jl. Perubahan Terverifikasi No. 88, Jakarta', keluhan='Gigi bungsu nyeri saat mengunyah').
+[2026-12-11 01:41:16] TC-KLK-006 | Login Pasien (Negative Case) | PIC: Nayla | PASSED (7.55s) - Sistem menolak kedua percobaan login invalid dengan pesan error: (A) 'Data pasien dengan No. HP / Nama tersebut tidak ditemukan.' dan (B) 'Kata Sandi atau Tanggal Lahir tidak cocok!', serta tetap berada di login.php.
+[2026-12-11 01:41:22] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | PASSED (4.99s) - Browser berhasil diarahkan ke http://localhost/Capstone-klinik/dashboard_pasien.php dan menampilkan nama pasien 'Pasien Automated Test 967911' beserta No. RM 'RM-TST967911'.
+[2026-12-11 01:41:27] TC-KLK-005 | Logout Pasien | PIC: Nayla | PASSED (5.01s) - Setelah klik Keluar, browser diarahkan ke login.php, akses ulang login.php tidak auto-redirect, dan profil 'Pasien Automated Test 968448' tidak lagi aktif di sesi.
+[2026-12-11 01:41:35] TC-KLK-004 | Pendaftaran Pasien Baru Mandiri (Pengganti Delete) | PIC: Nayla | PASSED (6.58s) - Pendaftaran mandiri berhasil untuk 'Test Mandiri 969086' (ID DB: 38), auto-login ke dashboard_pasien.php?register=success, dan kunjungan berstatus 'Menunggu' tersimpan di database.
+[2026-12-11 01:42:38] TC-KLK-002 | Dashboard Pasien | PIC: Nayla | FAILED (1.83s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:42:40] TC-KLK-003 | Edit Data Pasien (Perbarui Data) | PIC: Nayla | FAILED (2.18s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:42:43] TC-KLK-006 | Login Pasien (Negative Case) | PIC: Nayla | FAILED (3.13s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:42:46] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | FAILED (2.60s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:42:48] TC-KLK-005 | Logout Pasien | PIC: Nayla | FAILED (2.23s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:42:50] TC-KLK-004 | Pendaftaran Pasien Baru Mandiri (Pengganti Delete) | PIC: Nayla | FAILED (2.11s) - Pengujian gagal pada assertion/eksekusi: unknown error: net::ERR_CONNECTION_REFUSED
+  (Session info: MicrosoftEdge=158.0.4370.61)
+[2026-12-11 01:43:57] TC-KLK-002 | Dashboard Pasien | PIC: Nayla | PASSED (21.76s) - Seluruh 13 komponen Dashboard Pasien untuk 'Pasien Automated Test 981660' (RM-TST981660) serta modal Kartu Pasien Digital tampil lengkap dan cocok dengan tabel pasien & kunjungan di database.
+[2026-12-11 01:44:11] TC-KLK-003 | Edit Data Pasien (Perbarui Data) | PIC: Nayla | PASSED (13.81s) - Data pasien ID 45 berhasil diperbarui di UI dan terkonfirmasi tersimpan di database (no_hp='089911223344', alamat='Jl. Perubahan Terverifikasi No. 88, Jakarta', keluhan='Gigi bungsu nyeri saat mengunyah').
+[2026-12-11 01:44:31] TC-KLK-006 | Login Pasien (Negative Case) | PIC: Nayla | PASSED (17.65s) - Sistem menolak kedua percobaan login invalid dengan pesan error: (A) 'Data pasien dengan No. HP / Nama tersebut tidak ditemukan.' dan (B) 'Kata Sandi atau Tanggal Lahir tidak cocok!', serta tetap berada di login.php.
+[2026-12-11 01:44:51] TC-KLK-001 | Login Pasien Mandiri | PIC: Nayla | PASSED (19.95s) - Browser berhasil diarahkan ke http://localhost/Capstone-klinik/dashboard_pasien.php dan menampilkan nama pasien 'Pasien Automated Test 987294' beserta No. RM 'RM-TST987294'.
+[2026-12-11 01:44:57] TC-KLK-005 | Logout Pasien | PIC: Nayla | PASSED (6.05s) - Setelah klik Keluar, browser diarahkan ke login.php, akses ulang login.php tidak auto-redirect, dan profil 'Pasien Automated Test 989233' tidak lagi aktif di sesi.
+[2026-12-11 01:45:03] TC-KLK-004 | Pendaftaran Pasien Baru Mandiri (Pengganti Delete) | PIC: Nayla | PASSED (5.98s) - Pendaftaran mandiri berhasil untuk 'Test Mandiri 989913' (ID DB: 49), auto-login ke dashboard_pasien.php?register=success, dan kunjungan berstatus 'Menunggu' tersimpan di database.

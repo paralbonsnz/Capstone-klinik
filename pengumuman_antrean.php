@@ -1,13 +1,16 @@
 <?php
-session_start();
+include 'auth_staf.php';
+require_staf_role(['petugas', 'admin'], 'petugas');
 include 'koneksi.php';
 include 'helper_antrean.php';
+
+$base_path = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
 
 // Menangani URL jika ada akhiran path agar tidak terkunci
 if (!empty($_SERVER['PATH_INFO'])) {
     $target = trim($_SERVER['PATH_INFO'], '/');
     if (file_exists(__DIR__ . '/' . $target)) {
-        header("Location: /Capstone-klinik/" . $target);
+        header("Location: " . $base_path . $target);
         exit;
     }
 }
@@ -23,7 +26,7 @@ if (isset($_GET['aksi'])) {
 
     if ($id > 0) {
         if ($aksi === 'panggil' || $aksi === 'panggil_ulang') {
-            $meja = isset($_GET['meja']) ? mysqli_real_escape_string($koneksi, $_GET['meja']) : 'Ruang Poli Gigi & Mulut - Meja 1';
+            $meja = isset($_GET['meja']) ? mysqli_real_escape_string($koneksi, $_GET['meja']) : 'Ruangan Pemeriksaan';
             mysqli_query($koneksi, "UPDATE kunjungan SET status_antrean = 'Dipanggil', waktu_panggil = '$now', loket_meja = '$meja' WHERE id_kunjungan = $id");
             $pesan_aksi = "Nomor antrean berhasil dipanggil!";
         } elseif ($aksi === 'periksa') {
@@ -73,7 +76,7 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <base href="/Capstone-klinik/">
+    <base href="<?php echo htmlspecialchars($base_path); ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pengumuman & Pengelolaan Antrean - Praktek Mandiri drg. Azwari</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -394,37 +397,70 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
             background: var(--bg-card);
         }
 
+        .mobile-menu-btn {
+            display: none;
+            background: #0f172a;
+            color: #ffffff;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            align-items: center;
+            gap: 6px;
+        }
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 95;
+        }
+        .sidebar-backdrop.open { display: block; }
+
         @media (max-width: 1200px) {
             .stat-grid-6 { grid-template-columns: repeat(3, 1fr); }
         }
+        @media (max-width: 1024px) {
+            .mobile-menu-btn { display: inline-flex; }
+            .sidebar {
+                transform: translateX(-100%);
+                transition: transform 0.25s ease;
+            }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; }
+            .topbar { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
+            .content { padding: 16px; }
+        }
         @media (max-width: 768px) {
             .stat-grid-6 { grid-template-columns: repeat(2, 1fr); }
-            :root { --sidebar-w: 0px; }
-            .sidebar { display: none; }
-            .main { margin-left: 0; }
         }
     </style>
 </head>
 <body>
 
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleAdminSidebar(false)"></div>
+
 <!-- SIDEBAR -->
-<nav class="sidebar">
+<nav class="sidebar" id="adminSidebar">
     <div class="sidebar-brand">
         <div class="icon">
             <svg viewBox="0 0 24 24"><path d="M19 10.5h-5.5V5c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v5.5H5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5h5.5V19c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-5.5H19c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5z"/></svg>
         </div>
         <div>
             <div class="name">Praktek Mandiri drg. Azwari</div>
-            <div class="sub">SISTEM INFORMASI KLINIK</div>
         </div>
     </div>
 
     <div class="sidebar-section">Menu Utama</div>
     <div class="sidebar-nav">
+        <?php if (($_SESSION['staf_role'] ?? '') === 'admin'): ?>
         <a href="dashboard_admin.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
             Dashboard
         </a>
+        <?php endif; ?>
         <a href="pengumuman_antrean.php" class="nav-item active">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
             Pengumuman Antrean
@@ -433,28 +469,36 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             Monitor Antrean TV ↗
         </a>
+        <?php if (($_SESSION['staf_role'] ?? '') === 'admin'): ?>
         <a href="rekapitulasi_antrean.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             Rekapitulasi Antrean
         </a>
+        <?php endif; ?>
         <a href="index.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             Loket Pendaftaran
         </a>
-        <a href="dokter.php" class="nav-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            Ruang Dokter
-        </a>
+        <?php if (($_SESSION['staf_role'] ?? '') === 'admin'): ?>
         <a href="laporan.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Laporan Excel
         </a>
+        <?php endif; ?>
     </div>
 
     <div class="sidebar-footer">
-        <a href="login.php">
+        <a href="pengaturan_akun_staf.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg>
+            Pengaturan Akun
+        </a>
+        <a href="portal.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Portal Utama
+        </a>
+        <a href="logout_staf.php?role=<?php echo urlencode($_SESSION['staf_role'] ?? 'petugas'); ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            Kembali ke Login
+            Keluar (Logout)
         </a>
     </div>
 </nav>
@@ -464,11 +508,15 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
 
     <!-- TOPBAR -->
     <div class="topbar">
-        <div class="topbar-left">
-            <h1>Pengumuman & Pengelolaan Antrean</h1>
-            <div class="breadcrumb">Panggil nomor antrean dan perbarui status pelayanan secara real-time</div>
+        <div class="topbar-left" style="display:flex; align-items:center; gap:12px;">
+            <button type="button" class="mobile-menu-btn" onclick="toggleAdminSidebar(true)">☰ Menu</button>
+            <div>
+                <h1>Pengumuman &amp; Pengelolaan Antrean</h1>
+                <div class="breadcrumb">Panggil nomor antrean dan perbarui status pelayanan secara real-time</div>
+            </div>
         </div>
         <div class="topbar-right">
+            <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='<?php echo (($_SESSION['staf_role'] ?? '') === 'admin') ? 'dashboard_admin.php' : 'index.php'; ?>'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">← Kembali</button>
             <a href="monitor_antrean.php" target="_blank" class="topbar-btn-tv">
                 📺 Buka Layar Monitor TV
             </a>
@@ -570,7 +618,7 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
                             <th>No. Antrean</th>
                             <th>Nama Pasien</th>
                             <th>Waktu Daftar</th>
-                            <th>Poli & Ruang Tujuan</th>
+                            <th>Ruang Tujuan</th>
                             <th>Status Antrean</th>
                             <th style="text-align: right;">Tindakan / Aksi</th>
                         </tr>
@@ -599,8 +647,7 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
                                         <?php echo date('H:i', strtotime($row['tanggal_kunjungan'])); ?> WIB
                                     </td>
                                     <td>
-                                        <div style="font-weight: 600;"><?php echo htmlspecialchars($row['poli_tujuan'] ?: 'Poli Umum'); ?></div>
-                                        <div style="font-size: 11.5px; color: var(--text-light);"><?php echo htmlspecialchars($row['loket_meja'] ?: 'Ruang Pemeriksaan'); ?></div>
+                                        <div style="font-weight: 600;"><?php echo htmlspecialchars($row['loket_meja'] ?: $row['poli_tujuan'] ?: 'Ruangan Pemeriksaan'); ?></div>
                                     </td>
                                     <td>
                                         <?php if ($row['status_antrean'] === 'Dipanggil'): ?>
@@ -617,21 +664,24 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
                                     </td>
                                     <td style="text-align: right;">
                                         <div class="btn-action-group" style="justify-content: flex-end;">
+                                            <?php
+                                            $noJs = htmlspecialchars($row['nomor_antrean'] ?: 'A-000', ENT_QUOTES);
+                                            $loketJs = htmlspecialchars($row['loket_meja'] ?: 'Ruangan Pemeriksaan', ENT_QUOTES);
+                                            ?>
                                             <?php if ($row['status_antrean'] === 'Menunggu'): ?>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Dipanggil')" class="btn-action btn-call">📢 Panggil</button>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Dipanggil', '<?php echo $noJs; ?>', '<?php echo $loketJs; ?>')" class="btn-action btn-call">📢 Panggil</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>
                                             <?php elseif ($row['status_antrean'] === 'Dipanggil'): ?>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Dipanggil')" class="btn-action btn-recall">🔁 Panggil Ulang</button>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Diperiksa')" class="btn-action btn-exam">🩺 Masuk Periksa</button>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Menunggu')" class="btn-action btn-skip">⏩ Lewati</button>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Dipanggil', '<?php echo $noJs; ?>', '<?php echo $loketJs; ?>')" class="btn-action btn-recall">🔁 Panggil Ulang</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Diperiksa')" class="btn-action btn-exam">🩺 Masuk Periksa</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Menunggu')" class="btn-action btn-skip">⏩ Lewati</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>
                                             <?php elseif ($row['status_antrean'] === 'Diperiksa'): ?>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Selesai')" class="btn-action btn-done">✅ Tandai Selesai</button>
-                                                <a href="dokter.php" class="btn-action btn-exam" style="background:#0ea5e9;">📝 Rekam Medis</a>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Selesai')" class="btn-action btn-done">✅ Tandai Selesai</button>
                                             <?php elseif ($row['status_antrean'] === 'Selesai'): ?>
                                                 <span style="font-size: 11.5px; color: var(--text-light); font-weight:600;">Selesai Pelayanan</span>
                                             <?php else: ?>
-                                                <button onclick="actionUpdate(<?php echo $id_k; ?>, 'Menunggu')" class="btn-action btn-skip">Kembalikan ke Antrean</button>
+                                                <button type="button" onclick="actionUpdate(<?php echo $id_k; ?>, 'Menunggu')" class="btn-action btn-skip">Kembalikan ke Antrean</button>
                                             <?php endif; ?>
                                         </div>
                                     </td>
@@ -653,7 +703,15 @@ $q_antrean = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.no_hp, p.stat
 
 </div>
 
+<script src="suara_antrean.js"></script>
 <script>
+function toggleAdminSidebar(open) {
+    const sb = document.getElementById('adminSidebar');
+    const bd = document.getElementById('sidebarBackdrop');
+    if (sb) sb.classList.toggle('open', open);
+    if (bd) bd.classList.toggle('open', open);
+}
+
 // Jam Realtime
 function updateTime() {
     const now = new Date();
@@ -662,14 +720,23 @@ function updateTime() {
 }
 setInterval(updateTime, 1000);
 
-// Aksi Update Status AJAX tanpa reload penuh
-async function actionUpdate(idKunjungan, statusTarget) {
+function escHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, function(m) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+    });
+}
+
+// Aksi Update Status AJAX tanpa reload penuh (agar suara panggilan 3x tidak terputus)
+async function actionUpdate(idKunjungan, statusTarget, nomorAntrean, loketMeja) {
     try {
+        if (statusTarget === 'Dipanggil' && window.KlinikVoice) {
+            window.KlinikVoice.speak(nomorAntrean || '', loketMeja || 'Ruangan Pemeriksaan');
+        }
         const formData = new FormData();
         formData.append('aksi', 'update_status');
         formData.append('id_kunjungan', idKunjungan);
         formData.append('status', statusTarget);
-        formData.append('loket_meja', 'Ruang Poli Gigi & Mulut - Meja 1');
+        formData.append('loket_meja', loketMeja || 'Ruangan Pemeriksaan');
 
         const res = await fetch('api_antrean.php', {
             method: 'POST',
@@ -677,8 +744,7 @@ async function actionUpdate(idKunjungan, statusTarget) {
         });
         const data = await res.json();
         if (data.status === 'success') {
-            // Reload halaman untuk memperbarui data
-            window.location.reload();
+            await syncQueueTable();
         } else {
             alert('Gagal: ' + data.message);
         }
@@ -686,6 +752,71 @@ async function actionUpdate(idKunjungan, statusTarget) {
         console.error('Error aksi:', err);
     }
 }
+
+async function syncQueueTable() {
+    try {
+        const res = await fetch('api_antrean.php?aksi=get_antrean_hari_ini&t=' + Date.now());
+        const data = await res.json();
+        if (data.status !== 'success') return;
+
+        const elTotal = document.getElementById('statTotal');
+        const elMenunggu = document.getElementById('statMenunggu');
+        const elDipanggil = document.getElementById('statDipanggil');
+        const elDiperiksa = document.getElementById('statDiperiksa');
+        const elSelesai = document.getElementById('statSelesai');
+        const elBatal = document.getElementById('statBatal');
+        if (elTotal) elTotal.textContent = data.stat.total_ambil;
+        if (elMenunggu) elMenunggu.textContent = data.stat.menunggu;
+        if (elDipanggil) elDipanggil.textContent = data.stat.dipanggil;
+        if (elDiperiksa) elDiperiksa.textContent = data.stat.diperiksa;
+        if (elSelesai) elSelesai.textContent = data.stat.selesai;
+        if (elBatal) elBatal.textContent = data.stat.batal;
+
+        const tbody = document.getElementById('queueTableBody');
+        if (!tbody) return;
+        const rows = data.antrean || [];
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-light); padding: 40px 0;">Belum ada antrean yang terdaftar hari ini.</td></tr>';
+            return;
+        }
+        let html = '';
+        rows.forEach(row => {
+            let badgeHtml = '<span class="badge-status batal">✕ DIBATALKAN</span>';
+            let actHtml = `<button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Menunggu')" class="btn-action btn-skip">Kembalikan ke Antrean</button>`;
+            const noEsc = escHtml(row.nomor_antrean);
+            const loketEsc = escHtml(row.loket_meja);
+
+            if (row.status_antrean === 'Menunggu') {
+                badgeHtml = '<span class="badge-status menunggu">⏳ MENUNGGU</span>';
+                actHtml = `<button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Dipanggil', '${noEsc}', '${loketEsc}')" class="btn-action btn-call">📢 Panggil</button><button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>`;
+            } else if (row.status_antrean === 'Dipanggil') {
+                badgeHtml = '<span class="badge-status dipanggil">📢 DIPANGGIL</span>';
+                actHtml = `<button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Dipanggil', '${noEsc}', '${loketEsc}')" class="btn-action btn-recall">🔁 Panggil Ulang</button><button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Diperiksa')" class="btn-action btn-exam">🩺 Masuk Periksa</button><button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Menunggu')" class="btn-action btn-skip">⏩ Lewati</button><button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Batal')" class="btn-action btn-cancel">✕ Batal</button>`;
+            } else if (row.status_antrean === 'Diperiksa') {
+                badgeHtml = '<span class="badge-status diperiksa">🩺 SEDANG DIPERIKSA</span>';
+                actHtml = `<button type="button" onclick="actionUpdate(${row.id_kunjungan}, 'Selesai')" class="btn-action btn-done">✅ Tandai Selesai</button>`;
+            } else if (row.status_antrean === 'Selesai') {
+                badgeHtml = '<span class="badge-status selesai">✅ SELESAI</span>';
+                actHtml = '<span style="font-size: 11.5px; color: var(--text-light); font-weight:600;">Selesai Pelayanan</span>';
+            }
+            html += `
+                <tr>
+                    <td><span class="nomor-badge">${noEsc}</span></td>
+                    <td>
+                        <div style="font-weight: 700; color: var(--text-dark);">${escHtml(row.nama_lengkap)}</div>
+                        <div style="font-size: 11.5px; color: var(--text-light);">${escHtml(row.gender)} • ${escHtml(row.status_bpjs)}</div>
+                    </td>
+                    <td style="color: var(--text-mid); font-size: 12.5px;">${escHtml(row.waktu_daftar)}</td>
+                    <td><div style="font-weight: 600;">${loketEsc}</div></td>
+                    <td>${badgeHtml}</td>
+                    <td style="text-align: right;"><div class="btn-action-group" style="justify-content: flex-end;">${actHtml}</div></td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+    } catch (e) {}
+}
+setInterval(syncQueueTable, 3000);
 </script>
 
 </body>

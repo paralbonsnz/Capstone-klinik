@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Informasi Antrean Pasien - Praktik Dokter Mandiri</title>
+    <title>Informasi Antrean Pasien - Praktek Mandiri drg. Azwari</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
@@ -424,7 +424,7 @@
         /* ===== BOTTOM SUMMARY TILES ===== */
         .bottom-summary-grid {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(2, 1fr);
             gap: 16px;
         }
 
@@ -519,16 +519,60 @@
             100% { transform: translateX(-100%); }
         }
 
-        /* Fullscreen button pill */
-        .fullscreen-btn {
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
+        /* Fullscreen & footer action pills */
+        .fullscreen-btn, .footer-action-btn {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.24);
             color: var(--white);
-            padding: 4px 12px;
+            padding: 5px 12px;
             border-radius: 20px;
             font-size: 12px;
             cursor: pointer;
-            font-weight: 600;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .fullscreen-btn:hover, .footer-action-btn:hover {
+            background: rgba(255, 255, 255, 0.22);
+        }
+        .audio-unlock-bar {
+            display: none;
+            margin-bottom: 10px;
+            background: #fef3c7;
+            border: 1.5px solid #f59e0b;
+            color: #92400e;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+        }
+        .tv-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            z-index: 999;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            backdrop-filter: blur(4px);
+        }
+        .tv-modal-card {
+            background: #ffffff;
+            color: #0f172a;
+            border-radius: 18px;
+            max-width: 520px;
+            width: 100%;
+            padding: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3);
+            position: relative;
         }
     </style>
 </head>
@@ -542,7 +586,7 @@
             <div class="brand-icon">+</div>
             <div>
                 <div class="brand-title">
-                    KLINIK SEHAT PRATAMA
+                    Praktek Mandiri drg. Azwari
                     <span class="brand-badge">LIVE</span>
                 </div>
                 <div class="brand-subtitle">Praktik Dokter Mandiri • Sistem Pemanggilan Antrean Terpadu</div>
@@ -550,9 +594,9 @@
         </div>
 
         <div class="tv-controls">
-            <button class="audio-toggle-btn" id="btnAudio" onclick="toggleAudio()">
+            <button class="audio-toggle-btn" id="btnAudio" onclick="toggleAudio()" title="Aktifkan/Matikan Suara (Logat Indonesia 3x)">
                 <span id="audioIcon">🔊</span>
-                <span id="audioText">AUDIO AKTIF</span>
+                <span id="audioText">AUDIO AKTIF (3× ID)</span>
             </button>
             <div class="date-display" id="dateDisplay">
                 📅 Memuat tanggal...
@@ -562,6 +606,11 @@
             </div>
         </div>
     </header>
+
+    <div class="audio-unlock-bar" id="audioUnlockBanner" onclick="unlockAudioGesture(true)">
+        <span>🔔 Ketuk di sini satu kali agar browser di perangkat ini mengizinkan suara panggilan otomatis (Logat Indonesia • 3× Pengulangan).</span>
+        <span style="background:#d97706; color:#fff; padding:5px 12px; border-radius:8px; white-space:nowrap;">🔊 Aktifkan Suara</span>
+    </div>
 
     <!-- GRID UTAMA (LANDSCAPE 16:9) -->
     <main class="tv-grid">
@@ -592,9 +641,9 @@
                 <div class="destination-box">
                     <div class="dest-subtitle">Silakan segera menuju ke ruangan:</div>
                     <div class="dest-title" id="callingDestination">
-                        🚪 RUANG POLI PEMERIKSAAN
+                        🚪 RUANGAN PEMERIKSAAN
                     </div>
-                    <div class="dest-doctor">Dokter Pemeriksa: drg. Azwari / Tim Medis</div>
+                    <div class="dest-doctor">Dokter Pemeriksa: drg. Azwari</div>
                 </div>
             </div>
         </section>
@@ -620,24 +669,6 @@
 
     <!-- TILES SUMMARY RINGKASAN ANTREAN -->
     <section class="bottom-summary-grid">
-        <div class="summary-tile">
-            <div class="summary-icon blue">🩺</div>
-            <div>
-                <div class="summary-label">Sedang Dilayani (Poli 1)</div>
-                <div class="summary-val" id="sumPoli1">-</div>
-                <div class="summary-sub">Poli Umum</div>
-            </div>
-        </div>
-
-        <div class="summary-tile">
-            <div class="summary-icon teal">🦷</div>
-            <div>
-                <div class="summary-label">Sedang Dilayani (Poli Gigi)</div>
-                <div class="summary-val" id="sumPoli2">-</div>
-                <div class="summary-sub">drg. Azwari</div>
-            </div>
-        </div>
-
         <div class="summary-tile">
             <div class="summary-icon amber">👥</div>
             <div>
@@ -665,15 +696,81 @@
                 📢 Mohon selalu perhatikan nomor antrean yang ditampilkan pada layar TV display. Apabila nomor Anda terlewat, harap melapor kembali ke petugas Loket Pendaftaran. Terima kasih atas kerja sama Anda.
             </div>
         </div>
-        <button class="fullscreen-btn" onclick="toggleFullScreen()">⛶ Fullscreen</button>
+        <button type="button" class="footer-action-btn" onclick="openDeviceModal()">📱 Buka di Device Lain</button>
+        <button type="button" class="footer-action-btn" onclick="goBackPage()">← Kembali</button>
+        <button type="button" class="fullscreen-btn" onclick="toggleFullScreen()">⛶ Fullscreen</button>
     </footer>
 
 </div>
 
+<!-- MODAL PANDUAN BUKA MONITOR TV DI PERANGKAT LAIN -->
+<div class="tv-modal-overlay" id="modalDeviceLain">
+    <div class="tv-modal-card">
+        <button type="button" onclick="closeDeviceModal()" style="position:absolute; top:14px; right:14px; background:#f1f5f9; color:#475569; border:none; width:32px; height:32px; border-radius:50%; font-size:18px; cursor:pointer;">&times;</button>
+        <h3 style="font-size:18px; font-weight:800; margin-bottom:6px;">📺 Nyalakan Monitor TV di Perangkat Lain</h3>
+        <p style="font-size:13px; color:#64748b; margin-bottom:14px;">Layar ini tersinkronisasi otomatis ke database setiap 2,5 detik dan bisa dibuka langsung di HP, Tablet, Laptop lain, atau Smart TV tanpa perlu login.</p>
+
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; margin-bottom:14px;">
+            <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:4px;">Link Halaman Monitor TV (Buka di Browser Device Lain):</div>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <input type="text" id="tvShareUrl" readonly style="flex:1; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; background:#fff; color:#0f172a;">
+                <button type="button" onclick="copyTvUrl()" style="background:#0284c7; color:#fff; border:none; padding:8px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">📋 Salin</button>
+            </div>
+            <div id="copyTvInfo" style="font-size:11.5px; color:#0d9488; font-weight:700; margin-top:5px; display:none;">✅ Link berhasil disalin!</div>
+        </div>
+
+        <ol style="padding-left:18px; font-size:12.5px; color:#334155; line-height:1.65; margin-bottom:14px;">
+            <li>Pastikan komputer/laptop server tetap menyala (XAMPP Apache, MySQL &amp; link Tunnel aktif).</li>
+            <li>Jangan gunakan <code>localhost</code> di perangkat lain — gunakan link online (<code>https://...trycloudflare.com/.../monitor_antrean.php</code>) atau IP Wi-Fi lokal komputer server.</li>
+            <li>Setelah terbuka di HP/Tablet/Smart TV, ketuk layar atau tombol <strong>🔊 AUDIO AKTIF</strong> 1 kali agar browser mengizinkan suara panggilan (3× Logat Indonesia).</li>
+        </ol>
+
+        <button type="button" onclick="closeDeviceModal()" style="width:100%; background:#0f172a; color:#fff; border:none; padding:10px; border-radius:10px; font-size:13px; font-weight:700; cursor:pointer;">Tutup</button>
+    </div>
+</div>
+
+<script src="suara_antrean.js"></script>
 <script>
 let audioEnabled = true;
+let audioUnlocked = false;
 let lastCalledId = null;
 let lastCalledNumber = null;
+let lastCalledTime = null;
+const MAX_REPEAT = window.KlinikVoice ? window.KlinikVoice.MAX_REPEAT : 3;
+
+function goBackPage() {
+    if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) {
+        window.history.back();
+    } else {
+        window.location.href = 'login_utama.php';
+    }
+}
+
+function openDeviceModal() {
+    const inp = document.getElementById('tvShareUrl');
+    if (inp) inp.value = window.location.href;
+    const info = document.getElementById('copyTvInfo');
+    if (info) info.style.display = 'none';
+    document.getElementById('modalDeviceLain').style.display = 'flex';
+}
+
+function closeDeviceModal() {
+    document.getElementById('modalDeviceLain').style.display = 'none';
+}
+
+function copyTvUrl() {
+    const inp = document.getElementById('tvShareUrl');
+    if (!inp) return;
+    inp.select();
+    inp.setSelectionRange(0, 99999);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(inp.value).catch(() => document.execCommand('copy'));
+    } else {
+        document.execCommand('copy');
+    }
+    const info = document.getElementById('copyTvInfo');
+    if (info) info.style.display = 'block';
+}
 
 // Clock Realtime
 function updateClock() {
@@ -690,30 +787,50 @@ function updateClock() {
 setInterval(updateClock, 1000);
 updateClock();
 
-// Text To Speech Web Speech API
-function speakQueue(nomor, loket) {
-    if (!audioEnabled || !('speechSynthesis' in window)) return;
-    
-    // Matikan suara sebelumnya jika ada
-    window.speechSynthesis.cancel();
+function stopCurrentSpeech() {
+    if (window.KlinikVoice) window.KlinikVoice.stop();
+    const badge = document.getElementById('callBadge');
+    if (badge) badge.textContent = '📢 SEDANG DIPANGGIL';
+}
 
-    // Format nomor A-001 menjadi: "Nomor antrean, A, kosong kosong satu, silakan menuju..."
-    let cleanNo = nomor.replace('-', ' ');
-    let text = `Nomor antrean, ${cleanNo}, silakan menuju ke ${loket}`;
-
-    let utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'id-ID';
-    utterance.rate = 0.9;
-    utterance.pitch = 1.0;
-
-    // Coba temukan suara bahasa Indonesia jika tersedia
-    let voices = window.speechSynthesis.getVoices();
-    let idVoice = voices.find(v => v.lang.includes('id') || v.lang.includes('ID'));
-    if (idVoice) {
-        utterance.voice = idVoice;
+function unlockAudioGesture(withTestSpeak) {
+    audioUnlocked = true;
+    const banner = document.getElementById('audioUnlockBanner');
+    if (banner) banner.style.display = 'none';
+    if (withTestSpeak && audioEnabled) {
+        speakQueue('Tes Audio', 'Ruangan Pemeriksaan', MAX_REPEAT, true);
     }
+}
 
-    window.speechSynthesis.speak(utterance);
+document.addEventListener('pointerdown', function onFirstTap() {
+    if (!audioUnlocked) {
+        audioUnlocked = true;
+        const banner = document.getElementById('audioUnlockBanner');
+        if (banner) banner.style.display = 'none';
+    }
+}, { once: true });
+
+function speakQueue(nomor, loket, repeatCount = MAX_REPEAT, isTest = false) {
+    if (!audioEnabled || !window.KlinikVoice) return;
+    const badge = document.getElementById('callBadge');
+    window.KlinikVoice.speak(nomor, loket, {
+        repeatCount: repeatCount,
+        isTest: isTest,
+        onAttempt: function (attempt, total) {
+            if (!isTest && badge) {
+                badge.textContent = `📢 SEDANG DIPANGGIL (${attempt}/${total})`;
+            }
+        },
+        onDone: function () {
+            if (!isTest && badge) {
+                badge.textContent = '📢 SEDANG DIPANGGIL';
+            }
+        },
+        onBlocked: function () {
+            const banner = document.getElementById('audioUnlockBanner');
+            if (banner) banner.style.display = 'flex';
+        }
+    });
 }
 
 function toggleAudio() {
@@ -725,15 +842,14 @@ function toggleAudio() {
         btn.style.background = 'var(--teal-light)';
         btn.style.color = 'var(--teal)';
         icon.textContent = '🔊';
-        text.textContent = 'AUDIO AKTIF';
-        // Test speak
-        speakQueue('Tes Audio', 'Ruang Tunggu');
+        text.textContent = 'AUDIO AKTIF (3× ID)';
+        unlockAudioGesture(true);
     } else {
         btn.style.background = '#fee2e2';
         btn.style.color = '#dc2626';
         icon.textContent = '🔇';
         text.textContent = 'AUDIO BISU';
-        window.speechSynthesis.cancel();
+        stopCurrentSpeech();
     }
 }
 
@@ -763,18 +879,24 @@ async function fetchQueueData() {
             if (data.sedang_dipanggil) {
                 const currentNo = data.sedang_dipanggil.nomor_antrean;
                 const currentId = data.sedang_dipanggil.id_kunjungan;
-                const dest = data.sedang_dipanggil.loket_meja || 'Ruang Pemeriksaan';
+                const currentCallTime = data.sedang_dipanggil.waktu_panggil || '';
+                const dest = data.sedang_dipanggil.loket_meja || 'Ruangan Pemeriksaan';
 
                 callBox.textContent = currentNo;
                 destBox.textContent = '🚪 ' + dest.toUpperCase();
                 patientMask.textContent = 'Pasien: ' + (data.sedang_dipanggil.nama_mask || 'Terdaftar');
                 badgeJenis.textContent = data.sedang_dipanggil.jenis_pasien || 'BPJS / UMUM';
 
-                // Bunyikan suara jika ada nomor baru yang dipanggil
-                if (lastCalledId !== currentId || lastCalledNumber !== currentNo) {
+                // Bunyikan suara 3x jika ada nomor baru ATAU tombol Panggil Ulang ditekan
+                if (lastCalledId !== currentId || lastCalledNumber !== currentNo || lastCalledTime !== currentCallTime) {
                     lastCalledId = currentId;
                     lastCalledNumber = currentNo;
-                    speakQueue(currentNo, dest);
+                    lastCalledTime = currentCallTime;
+                    if (!audioUnlocked) {
+                        const banner = document.getElementById('audioUnlockBanner');
+                        if (banner) banner.style.display = 'flex';
+                    }
+                    speakQueue(currentNo, dest, MAX_REPEAT, false);
                 }
             } else {
                 callBox.textContent = '--';
@@ -816,8 +938,6 @@ async function fetchQueueData() {
             }
 
             // 3. Update Summary Tiles
-            document.getElementById('sumPoli1').textContent = data.dilayani_poli1 || '-';
-            document.getElementById('sumPoli2').textContent = data.dilayani_poli2 || '-';
             document.getElementById('sumMenunggu').textContent = (data.stat ? data.stat.menunggu : 0) + ' Pasien';
             document.getElementById('sumSelesai').textContent = (data.stat ? data.stat.selesai : 0) + ' Pasien';
         }
@@ -825,6 +945,10 @@ async function fetchQueueData() {
         console.error('Gagal mengambil data antrean:', err);
     }
 }
+
+document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) fetchQueueData();
+});
 
 // Mulai polling interval 2.5 detik
 setInterval(fetchQueueData, 2500);

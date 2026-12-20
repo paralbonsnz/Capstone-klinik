@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         stopOnFailure="false">
+    <testsuites>
+        <testsuite name="Browser">
+            <directory suffix="Test.php">tests/Browser</directory>
+        </testsuite>
+        <testsuite name="Functional">
+            <directory suffix="Test.php">tests/Functional</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_BASE_URL" value="http://localhost/Capstone-klinik"/>
+        <env name="FUNCTIONAL_BASE_URL" value="https://creativity-obtained-nursery-eligible.trycloudflare.com/Capstone-klinik"/>
+        <env name="WEBDRIVER_URL" value="http://127.0.0.1:9515"/>
+        <env name="BROWSER_NAME" value="edge"/>
+    </php>
+</phpunit>

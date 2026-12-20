@@ -4,7 +4,7 @@
  */
 
 if (!function_exists('generate_nomor_antrean')) {
-    function generate_nomor_antrean($koneksi, $poli = 'Poli Umum', $tanggal = null) {
+    function generate_nomor_antrean($koneksi, $poli = 'Ruangan Pemeriksaan', $tanggal = null) {
         if (!$tanggal) {
             $tanggal = date('Y-m-d');
         }

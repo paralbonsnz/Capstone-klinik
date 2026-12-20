@@ -1,12 +1,15 @@
 <?php
-session_start();
+include 'auth_staf.php';
+require_staf_role(['admin'], 'admin');
 include 'koneksi.php';
+
+$base_path = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
 
 // Menangani URL jika ada akhiran path agar tidak terkunci
 if (!empty($_SERVER['PATH_INFO'])) {
     $target = trim($_SERVER['PATH_INFO'], '/');
     if (file_exists(__DIR__ . '/' . $target)) {
-        header("Location: /Capstone-klinik/" . $target);
+        header("Location: " . $base_path . $target);
         exit;
     }
 }
@@ -14,8 +17,8 @@ if (!empty($_SERVER['PATH_INFO'])) {
 // Pastikan kolom antrean tersedia di tabel kunjungan & pasien agar query tidak error
 $ensureColsKunjungan = [
     "nomor_antrean VARCHAR(20) NULL",
-    "poli_tujuan VARCHAR(100) NULL DEFAULT 'Poli Gigi & Mulut'",
-    "loket_meja VARCHAR(100) NULL DEFAULT 'Ruang Poli Gigi & Mulut - Meja 1'",
+    "poli_tujuan VARCHAR(100) NULL DEFAULT 'Ruangan Pemeriksaan'",
+    "loket_meja VARCHAR(100) NULL DEFAULT 'Ruangan Pemeriksaan'",
     "waktu_panggil DATETIME NULL"
 ];
 foreach ($ensureColsKunjungan as $colDef) {
@@ -68,14 +71,14 @@ $q_rekap_stat = mysqli_query($koneksi, "SELECT
     FROM kunjungan k $where_clause");
 $stat = mysqli_fetch_assoc($q_rekap_stat);
 
-// 2. REKAPITULASI BERDASARKAN POLI / RUANG PELAYANAN
+// 2. REKAPITULASI BERDASARKAN RUANG PELAYANAN
 $q_per_poli = mysqli_query($koneksi, "SELECT 
-    IFNULL(k.poli_tujuan, 'Poli Umum') as nama_poli,
+    IFNULL(k.poli_tujuan, 'Ruangan Pemeriksaan') as nama_poli,
     COUNT(*) as total,
     SUM(CASE WHEN k.status_antrean = 'Selesai' THEN 1 ELSE 0 END) as selesai,
     SUM(CASE WHEN k.status_antrean = 'Batal' THEN 1 ELSE 0 END) as batal
     FROM kunjungan k $where_clause 
-    GROUP BY IFNULL(k.poli_tujuan, 'Poli Umum')");
+    GROUP BY IFNULL(k.poli_tujuan, 'Ruangan Pemeriksaan')");
 
 // 3. TABEL DETAIL RIWAYAT ANTREAN
 $q_riwayat = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.gender, p.status_bpjs 
@@ -116,7 +119,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             echo "<td>" . date('Y-m-d', strtotime($rx['tanggal_kunjungan'])) . "</td>";
             echo "<td>" . ($rx['nomor_antrean'] ?: 'A-000') . "</td>";
             echo "<td>" . htmlspecialchars($rx['nama_lengkap']) . "</td>";
-            echo "<td>" . htmlspecialchars($rx['poli_tujuan'] ?: 'Poli Umum') . " (" . htmlspecialchars($rx['loket_meja'] ?: 'Meja 1') . ")</td>";
+            echo "<td>" . htmlspecialchars($rx['loket_meja'] ?: $rx['poli_tujuan'] ?: 'Ruangan Pemeriksaan') . "</td>";
             echo "<td>" . date('H:i:s', strtotime($rx['tanggal_kunjungan'])) . "</td>";
             echo "<td>" . $rx['status_antrean'] . "</td>";
             echo "</tr>";
@@ -131,7 +134,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <base href="/Capstone-klinik/">
+    <base href="<?php echo htmlspecialchars($base_path); ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rekapitulasi Antrean - Praktek Mandiri drg. Azwari</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -434,28 +437,57 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             background: var(--bg-card);
         }
 
+        .mobile-menu-btn {
+            display: none;
+            background: #0f172a;
+            color: #ffffff;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            align-items: center;
+            gap: 6px;
+        }
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 95;
+        }
+        .sidebar-backdrop.open { display: block; }
+
         @media (max-width: 1024px) {
             .stat-grid-5 { grid-template-columns: repeat(3, 1fr); }
+            .mobile-menu-btn { display: inline-flex; }
+            .sidebar {
+                transform: translateX(-100%);
+                transition: transform 0.25s ease;
+            }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; }
+            .topbar { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
+            .content { padding: 16px; }
         }
         @media (max-width: 768px) {
             .stat-grid-5 { grid-template-columns: repeat(2, 1fr); }
-            :root { --sidebar-w: 0px; }
-            .sidebar { display: none; }
-            .main { margin-left: 0; }
         }
     </style>
 </head>
 <body>
 
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleAdminSidebar(false)"></div>
+
 <!-- SIDEBAR -->
-<nav class="sidebar">
+<nav class="sidebar" id="adminSidebar">
     <div class="sidebar-brand">
         <div class="icon">
             <svg viewBox="0 0 24 24"><path d="M19 10.5h-5.5V5c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v5.5H5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5h5.5V19c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-5.5H19c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5z"/></svg>
         </div>
         <div>
             <div class="name">Praktek Mandiri drg. Azwari</div>
-            <div class="sub">SISTEM INFORMASI KLINIK</div>
         </div>
     </div>
 
@@ -481,10 +513,6 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             Loket Pendaftaran
         </a>
-        <a href="dokter.php" class="nav-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            Ruang Dokter
-        </a>
         <a href="laporan.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Laporan Excel
@@ -492,9 +520,17 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     </div>
 
     <div class="sidebar-footer">
-        <a href="login.php">
+        <a href="pengaturan_akun_staf.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg>
+            Pengaturan Akun
+        </a>
+        <a href="portal.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Portal Utama
+        </a>
+        <a href="logout_staf.php?role=admin">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            Kembali ke Login
+            Keluar (Admin)
         </a>
     </div>
 </nav>
@@ -504,11 +540,15 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
 
     <!-- TOPBAR -->
     <div class="topbar">
-        <div class="topbar-left">
-            <h1>Rekapitulasi Antrean Pasien</h1>
-            <div class="breadcrumb">Laporan dan analisis data antrean pelayanan klinik</div>
+        <div class="topbar-left" style="display:flex; align-items:center; gap:12px;">
+            <button type="button" class="mobile-menu-btn" onclick="toggleAdminSidebar(true)">☰ Menu</button>
+            <div>
+                <h1>Rekapitulasi Antrean Pasien</h1>
+                <div class="breadcrumb">Laporan dan analisis data antrean pelayanan klinik</div>
+            </div>
         </div>
         <div class="topbar-right">
+            <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='dashboard_admin.php'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 14px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">← Kembali</button>
             <?php
             $export_url = "rekapitulasi_antrean.php?export=excel&filter=" . urlencode($filter);
             if ($filter === 'custom') {
@@ -590,7 +630,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
             <table class="rekap-table">
                 <thead>
                     <tr>
-                        <th>Nama Loket / Poli</th>
+                        <th>Ruang Pelayanan</th>
                         <th>Total Antrean Masuk</th>
                         <th>Selesai Dilayani</th>
                         <th>Dibatalkan</th>
@@ -670,8 +710,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
                                         <div style="font-size:11px; color:var(--text-light);"><?php echo htmlspecialchars($r['gender']); ?> • <?php echo htmlspecialchars($r['status_bpjs'] ?: 'Umum'); ?></div>
                                     </td>
                                     <td>
-                                        <div><?php echo htmlspecialchars($r['poli_tujuan'] ?: 'Poli Umum'); ?></div>
-                                        <div style="font-size:11px; color:var(--text-light);"><?php echo htmlspecialchars($r['loket_meja'] ?: 'Meja 1'); ?></div>
+                                        <div><?php echo htmlspecialchars($r['loket_meja'] ?: $r['poli_tujuan'] ?: 'Ruangan Pemeriksaan'); ?></div>
                                     </td>
                                     <td style="color:var(--text-mid); font-size:12px;">
                                         <?php echo date('H:i:s', strtotime($r['tanggal_kunjungan'])); ?> WIB
@@ -699,5 +738,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
 
 </div>
 
+<script>
+function toggleAdminSidebar(open) {
+    const sb = document.getElementById('adminSidebar');
+    const bd = document.getElementById('sidebarBackdrop');
+    if (sb) sb.classList.toggle('open', open);
+    if (bd) bd.classList.toggle('open', open);
+}
+</script>
 </body>
 </html>

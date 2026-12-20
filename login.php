@@ -5,17 +5,70 @@ include 'koneksi.php';
 $error = "";
 $success = "";
 
+if (isset($_GET['akses'])) {
+    if ($_GET['akses'] === 'wajib_login') {
+        $error = "Silakan masuk menggunakan akun Pasien Anda untuk membuka Portal Pasien Mandiri.";
+    } elseif ($_GET['akses'] === 'terdeteksi_pasien') {
+        $error = "⚠️ Identitas yang Anda masukkan terdaftar sebagai <strong>Pasien</strong>. Pasien hanya diperbolehkan masuk melalui Portal Pasien Mandiri di halaman ini.";
+    } elseif ($_GET['akses'] === 'dialihkan_pasien') {
+        $error = "🔒 Percobaan masuk ke halaman Staf/Dokter/Admin gagal 3 kali sehingga dikunci sementara. Jika Anda adalah pasien, silakan masuk melalui Portal Pasien Mandiri di sini.";
+    }
+}
+
 // Auto-redirect jika sudah login
 if (isset($_SESSION['id_pasien'])) {
     header("Location: dashboard_pasien.php");
     exit;
 }
 
+// Logika Ubah / Buat Kata Sandi Baru Pasien
+if (isset($_POST['ubah_sandi_pasien'])) {
+    $resetId   = trim($_POST['reset_identifier'] ?? '');
+    $resetTgl  = trim($_POST['reset_tgl_lahir'] ?? '');
+    $pwdBaru   = (string)($_POST['reset_password_baru'] ?? '');
+    $pwdKonf   = (string)($_POST['reset_password_konfirmasi'] ?? '');
+
+    if ($resetId === '' || $resetTgl === '' || $pwdBaru === '') {
+        $error = "Semua kolom ubah kata sandi wajib diisi.";
+    } elseif (strlen($pwdBaru) < 4) {
+        $error = "Kata sandi baru minimal 4 karakter.";
+    } elseif ($pwdBaru !== $pwdKonf) {
+        $error = "Konfirmasi kata sandi baru tidak cocok.";
+    } else {
+        $stmtCari = mysqli_prepare(
+            $koneksi,
+            "SELECT id_pasien, nama_lengkap FROM pasien WHERE (no_rm = ? OR nik = ? OR no_hp = ? OR LOWER(nama_lengkap) = LOWER(?)) AND tanggal_lahir = ? LIMIT 1"
+        );
+        if ($stmtCari) {
+            mysqli_stmt_bind_param($stmtCari, 'sssss', $resetId, $resetId, $resetId, $resetId, $resetTgl);
+            mysqli_stmt_execute($stmtCari);
+            $resCari = mysqli_stmt_get_result($stmtCari);
+            $rowCari = $resCari ? mysqli_fetch_assoc($resCari) : null;
+            mysqli_stmt_close($stmtCari);
+
+            if ($rowCari) {
+                $hashBaru = password_hash($pwdBaru, PASSWORD_BCRYPT);
+                $pid = (int)$rowCari['id_pasien'];
+                $stmtUpd = mysqli_prepare($koneksi, "UPDATE pasien SET password = ? WHERE id_pasien = ?");
+                mysqli_stmt_bind_param($stmtUpd, 'si', $hashBaru, $pid);
+                if (mysqli_stmt_execute($stmtUpd)) {
+                    $success = "✅ Kata sandi baru untuk <strong>" . htmlspecialchars($rowCari['nama_lengkap']) . "</strong> berhasil disimpan! Silakan masuk menggunakan kata sandi baru Anda.";
+                } else {
+                    $error = "Gagal memperbarui kata sandi: " . mysqli_error($koneksi);
+                }
+                mysqli_stmt_close($stmtUpd);
+            } else {
+                $error = "Data pasien dengan identitas dan tanggal lahir tersebut tidak ditemukan atau tidak cocok.";
+            }
+        }
+    }
+}
+
 // Logika Login Pasien
 if (isset($_POST['login'])) {
-    $identifier = trim(mysqli_real_escape_string($koneksi, $_POST['identifier']));
-    $tanggal_lahir = trim(mysqli_real_escape_string($koneksi, $_POST['tanggal_lahir']));
-    $password = trim(mysqli_real_escape_string($koneksi, $_POST['password']));
+    $identifier = trim($_POST['identifier'] ?? '');
+    $tanggal_lahir = trim($_POST['tanggal_lahir'] ?? '');
+    $password = trim((string)($_POST['password'] ?? ''));
 
     // Jika form kosong → cari pasien pertama sebagai demo fallback
     if (empty($identifier) && empty($password) && empty($tanggal_lahir)) {
@@ -27,52 +80,62 @@ if (isset($_POST['login'])) {
             $pasien = mysqli_fetch_assoc($qDemo);
             $_SESSION['id_pasien'] = $pasien['id_pasien'];
             $_SESSION['nama_lengkap'] = $pasien['nama_lengkap'];
-            $_SESSION['no_rm'] = 'RM-' . str_pad($pasien['id_pasien'], 4, '0', STR_PAD_LEFT);
+            $_SESSION['no_rm'] = !empty($pasien['no_rm']) ? $pasien['no_rm'] : ('RM-' . str_pad($pasien['id_pasien'], 4, '0', STR_PAD_LEFT));
             header("Location: dashboard_pasien.php");
             exit;
         }
     }
 
-    // Cari pasien berdasarkan No. HP atau Nama
-    // (kolom no_rm, nik, password tidak ada di tabel pasien saat ini)
-    $query = "SELECT * FROM pasien WHERE 
-              no_hp = '$identifier' OR 
-              nama_lengkap LIKE '%$identifier%' LIMIT 1";
-    $result = mysqli_query($koneksi, $query);
+    // Cari pasien berdasarkan No. RM, NIK, No. HP, atau Nama Lengkap
+    $result = false;
+    if ($identifier !== '' && $identifier !== '-') {
+        $likeName = '%' . $identifier . '%';
+        $stmtLogin = mysqli_prepare(
+            $koneksi,
+            "SELECT * FROM pasien WHERE no_rm = ? OR nik = ? OR no_hp = ? OR nama_lengkap LIKE ? LIMIT 1"
+        );
+        if ($stmtLogin) {
+            mysqli_stmt_bind_param($stmtLogin, 'ssss', $identifier, $identifier, $identifier, $likeName);
+            mysqli_stmt_execute($stmtLogin);
+            $result = mysqli_stmt_get_result($stmtLogin);
+            mysqli_stmt_close($stmtLogin);
+        }
+    }
 
     if ($result && mysqli_num_rows($result) > 0) {
         $pasien = mysqli_fetch_assoc($result);
 
-        // Validasi: cocokkan tanggal lahir (DDMMYYYY atau YYYY-MM-DD)
         $valid = false;
-
         $tgl_db       = $pasien['tanggal_lahir']; // Format: YYYY-MM-DD
-        $tgl_ddmmyyyy = date('dmY', strtotime($tgl_db));
+        $tgl_ddmmyyyy = ($tgl_db && $tgl_db !== '0000-00-00') ? date('dmY', strtotime($tgl_db)) : '';
+        $stored_pwd   = trim((string)($pasien['password'] ?? ''));
+        $has_custom_pwd = ($stored_pwd !== '' && $stored_pwd !== $tgl_ddmmyyyy && $stored_pwd !== $tgl_db);
 
-        // Cocok via input date picker
-        if (!empty($tanggal_lahir) && $tanggal_lahir === $tgl_db) {
+        if ($password !== '') {
+            // Cek kecocokan dengan password tersimpan (hash bcrypt atau teks bawaan)
+            if ($stored_pwd !== '' && (password_verify($password, $stored_pwd) || $password === $stored_pwd)) {
+                $valid = true;
+            } elseif (!$has_custom_pwd && ($password === $tgl_ddmmyyyy || $password === $tgl_db)) {
+                $valid = true;
+            }
+        } elseif (!empty($tanggal_lahir) && $tanggal_lahir === $tgl_db && !$has_custom_pwd) {
+            // Jika kolom sandi dikosongkan pada akun yang belum ubah sandi, cocokkan tanggal lahir
             $valid = true;
-        }
-        // Cocok via field password (DDMMYYYY)
-        if (!empty($password) && ($password === $tgl_ddmmyyyy || $password === $tgl_db)) {
-            $valid = true;
-        }
-        // Fallback: form kosong / password kosong → izinkan masuk
-        if (empty($password) && empty($tanggal_lahir)) {
+        } elseif (empty($password) && empty($tanggal_lahir)) {
             $valid = true;
         }
 
         if ($valid) {
             $_SESSION['id_pasien'] = $pasien['id_pasien'];
             $_SESSION['nama_lengkap'] = $pasien['nama_lengkap'];
-            $_SESSION['no_rm'] = 'RM-' . str_pad($pasien['id_pasien'], 4, '0', STR_PAD_LEFT);
+            $_SESSION['no_rm'] = !empty($pasien['no_rm']) ? $pasien['no_rm'] : ('RM-' . str_pad($pasien['id_pasien'], 4, '0', STR_PAD_LEFT));
             header("Location: dashboard_pasien.php");
             exit;
         } else {
             $error = "Kata Sandi atau Tanggal Lahir tidak cocok!";
         }
     } else {
-        $error = "Data pasien dengan No. HP / Nama tersebut tidak ditemukan.";
+        $error = "Data pasien dengan No. RM / NIK / No. HP / Nama tersebut tidak ditemukan.";
     }
 }
 
@@ -85,21 +148,24 @@ if (isset($_POST['daftar_baru'])) {
     $no_hp = mysqli_real_escape_string($koneksi, $_POST['reg_no_hp']);
     $alamat = mysqli_real_escape_string($koneksi, $_POST['reg_alamat']);
     $keluhan = mysqli_real_escape_string($koneksi, $_POST['reg_keluhan']);
+    $reg_pwd_raw = trim((string)($_POST['reg_password'] ?? ''));
 
-    // Generate nomor urut sementara untuk referensi session
+    // Generate nomor urut RM baru
     $qLast = mysqli_query($koneksi, "SELECT id_pasien FROM pasien ORDER BY id_pasien DESC LIMIT 1");
     $lastId = 1;
     if ($r = mysqli_fetch_assoc($qLast)) {
         $lastId = $r['id_pasien'] + 1;
     }
     $no_rm_baru = "RM-" . str_pad($lastId, 4, '0', STR_PAD_LEFT);
+    $pwd_simpan = ($reg_pwd_raw !== '')
+        ? password_hash($reg_pwd_raw, PASSWORD_BCRYPT)
+        : date('dmY', strtotime($tgl_lahir));
+    $pwd_esc = mysqli_real_escape_string($koneksi, $pwd_simpan);
 
-    // INSERT hanya ke kolom yang benar-benar ada di tabel pasien
-    // (nama_lengkap, tanggal_lahir, gender, alamat, no_hp, riwayat_penyakit)
     $sqlInsert = "INSERT INTO pasien (
-        nama_lengkap, tanggal_lahir, gender, alamat, no_hp, riwayat_penyakit
+        no_rm, nik, nama_lengkap, tanggal_lahir, gender, alamat, no_hp, password, riwayat_penyakit
     ) VALUES (
-        '$nama', '$tgl_lahir', '$gender', '$alamat', '$no_hp', '-'
+        '$no_rm_baru', '$nik', '$nama', '$tgl_lahir', '$gender', '$alamat', '$no_hp', '$pwd_esc', '-'
     )";
 
     if (mysqli_query($koneksi, $sqlInsert)) {
@@ -125,7 +191,8 @@ if (isset($_POST['daftar_baru'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Masuk ke Akun Pasien - Klinik Sehat Pratama</title>
+    <meta name="color-scheme" content="light">
+    <title>Masuk ke Akun Pasien - Praktek Mandiri drg. Azwari</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -585,8 +652,8 @@ if (isset($_POST['daftar_baru'])) {
                     </svg>
                 </div>
                 <div>
-                    <h1 class="brand-title">Klinik Sehat Pratama</h1>
-                    <p class="brand-subtitle">SISTEM INFORMASI PELAYANAN PASIEN</p>
+                    <h1 class="brand-title">Praktek Mandiri drg. Azwari</h1>
+                    <p class="brand-subtitle">SISTEM PELAYANAN PASIEN</p>
                 </div>
             </div>
 
@@ -596,21 +663,24 @@ if (isset($_POST['daftar_baru'])) {
             </div>
 
             <div style="font-size: 11px; opacity: 0.7;">
-                &copy; <?php echo date('Y'); ?> Klinik Sehat Pratama. All rights reserved.
+                &copy; <?php echo date('Y'); ?> Praktek Mandiri drg. Azwari. All rights reserved.
             </div>
         </div>
 
         <!-- 2. PANEL KANAN: FORM LOGIN -->
         <div class="login-panel">
-            <div class="portal-badge">
-                <svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Portal Pasien Mandiri
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap;">
+                <div class="portal-badge" style="margin-bottom:0;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    Portal Pasien Mandiri
+                </div>
+                <a href="login_utama.php" style="display:inline-flex; align-items:center; gap:5px; background:#f1f5f9; color:#334155; padding:6px 12px; border-radius:20px; font-size:12px; font-weight:700; text-decoration:none; border:1px solid #e2e8f0;">← Kembali</a>
             </div>
 
             <h2 class="login-heading">Masuk ke Akun Pasien</h2>
-            <p class="login-subtext">Silakan masukkan kredensial akun pasien yang terdaftar di Klinik Sehat Pratama.</p>
+            <p class="login-subtext">Silakan masukkan kredensial akun pasien yang terdaftar di Praktek Mandiri drg. Azwari.</p>
 
             <?php if (!empty($error)): ?>
                 <div class="alert-error"><?php echo $error; ?></div>
@@ -670,7 +740,7 @@ if (isset($_POST['daftar_baru'])) {
                     <div class="form-group">
                         <label>
                             <span>Kata Sandi / PIN Akses</span>
-                            <a href="#" class="hint-link" onclick="alert('Untuk pasien baru atau lama, kata sandi bawaan adalah Tanggal Lahir (DDMMYYYY). Contoh: 14051988'); return false;">Lupa Sandi?</a>
+                            <a href="#" class="hint-link" onclick="openModalUbahSandi(); return false;">Ubah / Lupa Sandi?</a>
                         </label>
                         <div class="input-icon-wrapper">
                             <svg class="icon-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -683,6 +753,10 @@ if (isset($_POST['daftar_baru'])) {
                                 <circle cx="12" cy="12" r="3"></circle>
                             </svg>
                         </div>
+                        <label class="checkbox-label" style="margin-top:8px; font-weight:600; color:#334155;">
+                            <input type="checkbox" id="chkShowPatientPwd" onchange="setPasswordVisible(this.checked)" style="accent-color: #0077ff; width:15px; height:15px;">
+                            Tampilkan Kata Sandi
+                        </label>
                     </div>
                 </div>
 
@@ -713,6 +787,9 @@ if (isset($_POST['daftar_baru'])) {
 
             <div class="login-footer">
                 Pusat Bantuan Teknis Portal: <strong>(021) 555-0199</strong> | Email: <strong>support@kliniksehat.co.id</strong>
+                <div style="margin-top:8px;">
+                    <a href="login_utama.php" style="color:#0284c7; text-decoration:none; font-weight:700;">← Kembali ke Halaman Pilih 4 Aktor</a>
+                </div>
             </div>
         </div>
     </div>
@@ -775,8 +852,50 @@ if (isset($_POST['daftar_baru'])) {
                     <label>Keluhan Saat Ini (Jika ingin langsung berobat)</label>
                     <input type="text" name="reg_keluhan" class="custom-input" style="padding-left:14px;" placeholder="Contoh: Sakit flu dan batuk sejak 2 hari">
                 </div>
+                <div class="form-group">
+                    <label>Buat Kata Sandi Baru (Opsional, kosongkan = Tanggal Lahir DDMMYYYY)</label>
+                    <input type="password" id="regPassword" name="reg_password" class="custom-input" style="padding-left:14px;" placeholder="Minimal 4 karakter">
+                    <label class="checkbox-label" style="margin-top:8px; font-weight:600; color:#334155;">
+                        <input type="checkbox" onchange="document.getElementById('regPassword').type = this.checked ? 'text' : 'password';" style="accent-color:#0077ff; width:15px; height:15px;">
+                        Tampilkan Kata Sandi
+                    </label>
+                </div>
 
                 <button type="submit" name="daftar_baru" class="btn-submit-primary" style="margin-top:10px;">Daftar Sekarang & Dapatkan No. RM</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL UBAH / BUAT KATA SANDI BARU PASIEN -->
+    <div class="modal-overlay" id="modalUbahSandi">
+        <div class="modal-card">
+            <button class="modal-close" onclick="closeModalUbahSandi()">&times;</button>
+            <h3 style="margin-bottom: 6px; color: #0f172a;">🔐 Ubah / Buat Kata Sandi Baru</h3>
+            <p style="font-size: 13px; color: #64748b; margin-bottom: 16px;">Verifikasi No. RM / NIK / No. HP dan Tanggal Lahir Anda untuk membuat atau mengubah kata sandi.</p>
+
+            <form action="login.php" method="POST">
+                <div class="form-group">
+                    <label>No. RM / NIK / No. HP / Nama Lengkap</label>
+                    <input type="text" name="reset_identifier" class="custom-input" style="padding-left:14px;" required placeholder="Contoh: RM-0891 atau 0812-3456-7890">
+                </div>
+                <div class="form-group">
+                    <label>Tanggal Lahir Pasien (Verifikasi)</label>
+                    <input type="date" name="reset_tgl_lahir" class="custom-input" style="padding-left:14px;" required>
+                </div>
+                <div class="form-group">
+                    <label>Kata Sandi Baru (Minimal 4 Karakter)</label>
+                    <input type="password" id="resetPwdBaru" name="reset_password_baru" class="custom-input" style="padding-left:14px;" required minlength="4" placeholder="Masukkan kata sandi baru">
+                </div>
+                <div class="form-group">
+                    <label>Konfirmasi Kata Sandi Baru</label>
+                    <input type="password" id="resetPwdKonf" name="reset_password_konfirmasi" class="custom-input" style="padding-left:14px;" required minlength="4" placeholder="Ulangi kata sandi baru">
+                </div>
+                <label class="checkbox-label" style="margin:6px 0 16px; font-weight:600; color:#334155;">
+                    <input type="checkbox" onchange="toggleResetPatientPwd(this.checked)" style="accent-color:#0077ff; width:15px; height:15px;">
+                    Tampilkan Kata Sandi
+                </label>
+
+                <button type="submit" name="ubah_sandi_pasien" class="btn-submit-primary">Simpan Kata Sandi Baru</button>
             </form>
         </div>
     </div>
@@ -803,13 +922,31 @@ if (isset($_POST['daftar_baru'])) {
             }
         }
 
+        function setPasswordVisible(show) {
+            const pwd = document.getElementById('inputPassword');
+            const chk = document.getElementById('chkShowPatientPwd');
+            if (pwd) pwd.type = show ? 'text' : 'password';
+            if (chk) chk.checked = show;
+        }
+
         function togglePasswordVisibility() {
             const pwd = document.getElementById('inputPassword');
-            if (pwd.type === 'password') {
-                pwd.type = 'text';
-            } else {
-                pwd.type = 'password';
-            }
+            setPasswordVisible(pwd.type === 'password');
+        }
+
+        function toggleResetPatientPwd(show) {
+            const type = show ? 'text' : 'password';
+            ['resetPwdBaru', 'resetPwdKonf'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.type = type;
+            });
+        }
+
+        function openModalUbahSandi() {
+            document.getElementById('modalUbahSandi').style.display = 'flex';
+        }
+        function closeModalUbahSandi() {
+            document.getElementById('modalUbahSandi').style.display = 'none';
         }
 
         function openModalCekRM() {

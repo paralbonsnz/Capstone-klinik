@@ -1,0 +1,35 @@
+{
+    "id": "TC-KLK-002",
+    "modul": "Dashboard Pasien",
+    "pic": "Nayla",
+    "skenario": "Memeriksa kelengkapan tampilan 13 informasi Dashboard Pasien (profil, keluhan, kepesertaan, riwayat kunjungan, tombol aksi, dan Kartu Pasien Digital) sesuai data MySQL.",
+    "precondition": "Pasien uji memiliki data lengkap di tabel pasien dan kunjungan lalu berhasil login ke dashboard_pasien.php.",
+    "steps": [
+        "Login sebagai pasien uji ke dashboard_pasien.php.",
+        "Periksa elemen profil, No. RM, nama, tgl lahir & usia, gender, No. HP, alamat, keluhan, kepesertaan, dan riwayat kunjungan.",
+        "Periksa tombol Perbarui Data, Kartu Pasien Digital, dan Keluar.",
+        "Klik tombol Kartu Pasien Digital untuk memverifikasi modal kartu digital.",
+        "Bandingkan seluruh data di UI dengan hasil query langsung ke database MySQL."
+    ],
+    "executed_steps": [
+        "[01:43:36] Login ke Portal Pasien menggunakan akun uji",
+        "[01:43:56] Mengambil data aktual dari database MySQL untuk perbandingan",
+        "[01:43:56] Memverifikasi kesesuaian profil, data pribadi, keluhan, kepesertaan, dan riwayat kunjungan",
+        "[01:43:56] Memverifikasi keberadaan tombol Perbarui Data, Kartu Pasien Digital, dan Keluar",
+        "[01:43:56] Membuka modal Kartu Pasien Digital dan memverifikasi No. RM di kartu"
+    ],
+    "input": {
+        "id_pasien": 44,
+        "no_rm": "RM-TST981660",
+        "nama": "Pasien Automated Test 981660",
+        "keluhan": "Kontrol Sakit Gigi Uji Otomatis"
+    },
+    "expected": "Seluruh komponen informasi Dashboard Pasien tampil lengkap dan nilainya cocok 100% dengan data pada tabel pasien dan kunjungan di database.",
+    "actual": "Seluruh 13 komponen Dashboard Pasien untuk 'Pasien Automated Test 981660' (RM-TST981660) serta modal Kartu Pasien Digital tampil lengkap dan cocok dengan tabel pasien & kunjungan di database.",
+    "status": "PASSED",
+    "keterangan": "Pengujian berhasil karena seluruh data pribadi, keluhan aktif, status kepesertaan, riwayat kunjungan, dan tombol aksi tampil sesuai data aktual database.",
+    "catatan": "Positive Case",
+    "tanggal_uji": "2026-12-11 01:43:57",
+    "duration_sec": 21.76,
+    "screenshot": "..\/screenshots\/TC-KLK-002_passed.png"
+}

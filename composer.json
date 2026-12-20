@@ -1,0 +1,14 @@
+{
+    "name": "capstone/klinik-portal-tests",
+    "description": "Automated Browser Testing untuk Portal Pasien Mandiri Klinik Capstone",
+    "type": "project",
+    "require-dev": {
+        "phpunit/phpunit": "^10.5",
+        "php-webdriver/webdriver": "^1.15"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    }
+}

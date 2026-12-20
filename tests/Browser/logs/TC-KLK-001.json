@@ -1,0 +1,35 @@
+{
+    "id": "TC-KLK-001",
+    "modul": "Login Pasien Mandiri",
+    "pic": "Nayla",
+    "skenario": "Menguji proses login pasien menggunakan kredensial No. HP, Tanggal Lahir, dan Kata Sandi yang valid.",
+    "precondition": "Apache & MySQL aktif; akun pasien uji terdaftar di database; belum ada sesi login aktif.",
+    "steps": [
+        "Buka halaman login.php di browser.",
+        "Klik tab WhatsApp \/ No. HP.",
+        "Masukkan No. HP, Tanggal Lahir, dan Kata Sandi pasien uji.",
+        "Uji tombol toggle tampil\/sembunyikan kata sandi.",
+        "Klik tombol Masuk ke Portal Pasien.",
+        "Verifikasi redirect ke dashboard_pasien.php dan data profil tampil."
+    ],
+    "executed_steps": [
+        "[01:44:32] Membuka halaman login pasien (http:\/\/localhost\/Capstone-klinik\/login.php)",
+        "[01:44:50] Mengklik tab WhatsApp \/ No. HP dan mengisi kredensial valid pasien uji",
+        "[01:44:50] Menguji tombol tampilkan\/sembunyikan kata sandi (#eyeToggle)",
+        "[01:44:50] Mengklik tombol Masuk ke Portal Pasien",
+        "[01:44:51] Verifikasi berhasil: URL berada di dashboard_pasien.php dan profil pasien uji tampil."
+    ],
+    "input": {
+        "identifier (No. HP)": "089900987294",
+        "tanggal_lahir": "1995-08-17",
+        "password": "17081995"
+    },
+    "expected": "Sistem menerima kredensial valid dan mengarahkan pengguna ke halaman dashboard_pasien.php dengan nama lengkap serta No. RM pasien uji tampil.",
+    "actual": "Browser berhasil diarahkan ke http:\/\/localhost\/Capstone-klinik\/dashboard_pasien.php dan menampilkan nama pasien 'Pasien Automated Test 987294' beserta No. RM 'RM-TST987294'.",
+    "status": "PASSED",
+    "keterangan": "Pengujian berhasil karena sistem menerima kredensial yang valid dan menampilkan halaman Dashboard Pasien sesuai Expected Result.",
+    "catatan": "Positive Case",
+    "tanggal_uji": "2026-12-11 01:44:51",
+    "duration_sec": 19.95,
+    "screenshot": "..\/screenshots\/TC-KLK-001_passed.png"
+}

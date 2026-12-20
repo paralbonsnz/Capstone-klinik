@@ -1,4 +1,6 @@
 <?php
+include 'auth_staf.php';
+require_staf_role(['dokter', 'admin'], 'admin');
 include 'koneksi.php';
 
 // 🔍 AMBIL DATA: Gabungkan tabel pasien dan kunjungan yang statusnya sudah 'Selesai'

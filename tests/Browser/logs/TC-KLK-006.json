@@ -1,0 +1,32 @@
+{
+    "id": "TC-KLK-006",
+    "modul": "Login Pasien (Negative Case)",
+    "pic": "Nayla",
+    "skenario": "Menguji penolakan login ketika pasien memasukkan identitas tidak terdaftar dan kombinasi tanggal lahir\/kata sandi yang salah.",
+    "precondition": "Berada di halaman login.php tanpa sesi login aktif.",
+    "steps": [
+        "Buka halaman login.php.",
+        "Uji A: Masukkan No. HP yang tidak ada di database (089999998888) dan klik Masuk.",
+        "Verifikasi muncul pesan error Data pasien tidak ditemukan dan tetap di login.php.",
+        "Uji B: Masukkan No. HP pasien uji valid dengan Tanggal Lahir dan Kata Sandi yang salah, lalu klik Masuk.",
+        "Verifikasi muncul pesan error Kata Sandi atau Tanggal Lahir tidak cocok! dan tetap di login.php."
+    ],
+    "executed_steps": [
+        "[01:44:14] Uji A: Login menggunakan No. HP yang tidak terdaftar (089999998888)",
+        "[01:44:29] Uji B: Login menggunakan No. HP valid dengan Tanggal Lahir dan Kata Sandi salah"
+    ],
+    "input": {
+        "uji_A_identifier_tidak_ada": "089999998888",
+        "uji_B_identifier_valid": "089900985457",
+        "uji_B_tgl_salah": "2001-01-01",
+        "uji_B_password_salah": "99999999"
+    },
+    "expected": "Sistem menolak kedua percobaan login tidak valid, menampilkan alert error (.alert-error), dan tidak mengarahkan browser ke dashboard_pasien.php.",
+    "actual": "Sistem menolak kedua percobaan login invalid dengan pesan error: (A) 'Data pasien dengan No. HP \/ Nama tersebut tidak ditemukan.' dan (B) 'Kata Sandi atau Tanggal Lahir tidak cocok!', serta tetap berada di login.php.",
+    "status": "PASSED",
+    "keterangan": "Pengujian negative case berhasil karena validasi login menolak akun tidak terdaftar maupun kredensial tanggal lahir\/kata sandi yang salah.",
+    "catatan": "Negative Case",
+    "tanggal_uji": "2026-12-11 01:44:31",
+    "duration_sec": 17.65,
+    "screenshot": "..\/screenshots\/TC-KLK-006_passed.png"
+}

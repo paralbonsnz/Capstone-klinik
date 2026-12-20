@@ -1,0 +1,37 @@
+{
+    "id": "TC-KLK-003",
+    "modul": "Edit Data Pasien (Perbarui Data)",
+    "pic": "Nayla",
+    "skenario": "Menguji perubahan data kontak dan keluhan pasien melalui modal Perbarui Data lalu memverifikasi perubahan di UI dan database.",
+    "precondition": "Pasien uji sudah login dan berada di halaman dashboard_pasien.php.",
+    "steps": [
+        "Login sebagai pasien uji ke dashboard_pasien.php.",
+        "Klik tombol Perbarui Data untuk membuka #modalEdit.",
+        "Ubah No. HP, Alamat Domisili, Keluhan Utama, dan Detail Gejala.",
+        "Klik Simpan Perubahan Data.",
+        "Verifikasi banner sukses muncul dan data tetap bertahan setelah refresh.",
+        "Verifikasi nilai baru tersimpan di tabel pasien dan kunjungan di MySQL."
+    ],
+    "executed_steps": [
+        "[01:43:58] Login sebagai pasien uji",
+        "[01:44:08] Membuka modal Perbarui Data (#modalEdit)",
+        "[01:44:08] Mengisi data perubahan No. HP, Alamat, Keluhan, dan Detail Keluhan",
+        "[01:44:10] Menekan tombol Simpan Perubahan Data",
+        "[01:44:10] Refresh halaman untuk memastikan data persisten dari database",
+        "[01:44:11] Verifikasi perubahan langsung ke database MySQL (tabel pasien & kunjungan)"
+    ],
+    "input": {
+        "no_hp_baru": "089911223344",
+        "alamat_baru": "Jl. Perubahan Terverifikasi No. 88, Jakarta",
+        "keluhan_baru": "Gigi bungsu nyeri saat mengunyah",
+        "detail_keluhan_baru": "Pembengkakan ringan di gusi kanan bawah sejak tadi pagi."
+    },
+    "expected": "Notifikasi sukses tampil, data profil & keluhan di dashboard berubah, tetap tersimpan setelah reload, dan cocok dengan record database MySQL.",
+    "actual": "Data pasien ID 45 berhasil diperbarui di UI dan terkonfirmasi tersimpan di database (no_hp='089911223344', alamat='Jl. Perubahan Terverifikasi No. 88, Jakarta', keluhan='Gigi bungsu nyeri saat mengunyah').",
+    "status": "PASSED",
+    "keterangan": "Pengujian berhasil karena perubahan via modal Perbarui Data tersimpan permanen ke tabel pasien dan kunjungan serta tetap tampil setelah refresh.",
+    "catatan": "Positive Case",
+    "tanggal_uji": "2026-12-11 01:44:11",
+    "duration_sec": 13.81,
+    "screenshot": "..\/screenshots\/TC-KLK-003_passed.png"
+}

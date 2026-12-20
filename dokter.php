@@ -1,6 +1,32 @@
 <?php
+include 'auth_staf.php';
+require_staf_role(['dokter'], 'dokter');
 include 'koneksi.php';
 include 'helper_antrean.php';
+
+// Pastikan kolom anamnesa gigi tersedia di tabel kunjungan agar simpan_rekam_medis tidak gagal
+$cekAnamnesaCol = @mysqli_query($koneksi, "SHOW COLUMNS FROM kunjungan LIKE 'tekanan_darah'");
+if ($cekAnamnesaCol && mysqli_num_rows($cekAnamnesaCol) == 0) {
+    $anamnesaCols = [
+        "tekanan_darah VARCHAR(20) NULL",
+        "nadi VARCHAR(10) NULL",
+        "skala_nyeri TINYINT NULL",
+        "onset_keluhan VARCHAR(100) NULL",
+        "lokasi_keluhan VARCHAR(100) NULL",
+        "kualitas_nyeri VARCHAR(100) NULL",
+        "faktor_pemberat TEXT NULL",
+        "faktor_peringan TEXT NULL",
+        "obat_sudah_diminum TEXT NULL",
+        "catatan_anamnesa TEXT NULL"
+    ];
+    foreach ($anamnesaCols as $cDef) {
+        $cName = explode(' ', $cDef)[0];
+        $chkC = @mysqli_query($koneksi, "SHOW COLUMNS FROM kunjungan LIKE '$cName'");
+        if ($chkC && mysqli_num_rows($chkC) == 0) {
+            @mysqli_query($koneksi, "ALTER TABLE kunjungan ADD COLUMN $cDef");
+        }
+    }
+}
 
 $pesan = "";
 $pasien_diperiksa = null;
@@ -17,20 +43,21 @@ if (isset($_GET['aksi']) && $_GET['aksi'] == 'antreskan') {
     $tanggal_hari_ini = date('Y-m-d');
     $cek_antrean = mysqli_query($koneksi, "SELECT id_kunjungan FROM kunjungan WHERE id_pasien = '$id_pasien_pilih' AND DATE(tanggal_kunjungan) = '$tanggal_hari_ini' AND status_antrean NOT IN ('Selesai','Batal')");
     if (mysqli_num_rows($cek_antrean) == 0) {
-        $nomor_baru = generate_nomor_antrean($koneksi, 'Poli Gigi & Mulut', $tanggal_hari_ini);
-        mysqli_query($koneksi, "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_pilih', '$nomor_baru', 'Poli Gigi & Mulut', 'Ruang Poli Gigi & Mulut - Meja 1', '$tanggal_hari_ini', 'Kunjungan Ulang', 'Menunggu')");
-        $pesan = "✅ Pasien lama berhasil dimasukkan ke antrean dengan No: <strong>$nomor_baru</strong>!";
+        $nomor_baru = generate_nomor_antrean($koneksi, 'Ruangan Pemeriksaan', $tanggal_hari_ini);
+        mysqli_query($koneksi, "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_pilih', '$nomor_baru', 'Ruangan Pemeriksaan', 'Ruangan Pemeriksaan', '$tanggal_hari_ini', 'Kunjungan Ulang / Chat Admin', 'Menunggu')");
+        $pesan = "Pasien lama berhasil dimasukkan ke antrean dengan No: <strong>$nomor_baru</strong>!";
     } else {
         $pesan = "⚠️ Pasien sudah ada di antrean hari ini!";
     }
 }
 
-// 🟢 AKSI: PANGGIL PASIEN (SET DIPERIKSA)
+// 🟢 AKSI 3: KETIKA DOKTER KLIK TOMBOL "PERIKSA" (BUKA REKAM MEDIS)
 if (isset($_GET['aksi']) && $_GET['aksi'] == 'periksa') {
-    $id_kunjungan_pilih = mysqli_real_escape_string($koneksi, $_GET['id']);
+    $today = date('Y-m-d');
+    $id_kunjungan_pilih = (int)$_GET['id'];
     $waktu_sekarang = date('Y-m-d H:i:s');
-    mysqli_query($koneksi, "UPDATE kunjungan SET status_antrean = 'Menunggu' WHERE status_antrean = 'Diperiksa'");
-    mysqli_query($koneksi, "UPDATE kunjungan SET status_antrean = 'Diperiksa', waktu_panggil = '$waktu_sekarang' WHERE id_kunjungan = '$id_kunjungan_pilih'");
+    mysqli_query($koneksi, "UPDATE kunjungan SET status_antrean = 'Menunggu' WHERE DATE(tanggal_kunjungan) = '$today' AND status_antrean = 'Diperiksa'");
+    mysqli_query($koneksi, "UPDATE kunjungan SET status_antrean = 'Diperiksa', waktu_panggil = IFNULL(waktu_panggil, '$waktu_sekarang') WHERE id_kunjungan = $id_kunjungan_pilih");
 }
 
 // 🔴 AKSI: BATAL
@@ -71,11 +98,12 @@ if (isset($_POST['simpan_rekam_medis'])) {
         skala_nyeri=$skala, onset_keluhan='$onset', lokasi_keluhan='$lokasi', kualitas_nyeri='$kualitas',
         faktor_pemberat='$pemberat', faktor_peringan='$peringan', obat_sudah_diminum='$obat_sdh', catatan_anamnesa='$catatan'
         WHERE id_kunjungan='$id_kunjungan'");
-    $pesan = "✅ Rekam medis & anamnesa berhasil disimpan!";
+    $pesan = "✅ Rekam medis berhasil disimpan beserta anamnesa gigi!";
 }
 
-// QUERY PASIEN DIPERIKSA
-$cek_diperiksa = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.tanggal_lahir, p.gender, p.alamat, p.riwayat_penyakit FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE k.status_antrean = 'Diperiksa' LIMIT 1");
+// 🔍 QUERY PASIEN DI PERIKSA HARI INI (Selaras dengan Admin, Loket, & Monitor TV)
+$today = date('Y-m-d');
+$cek_diperiksa = mysqli_query($koneksi, "SELECT k.*, p.nama_lengkap, p.tanggal_lahir, p.gender, p.alamat, p.riwayat_penyakit FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE DATE(k.tanggal_kunjungan) = '$today' AND k.status_antrean = 'Diperiksa' ORDER BY k.id_kunjungan DESC LIMIT 1");
 if ($cek_diperiksa && mysqli_num_rows($cek_diperiksa) > 0) {
     $pasien_diperiksa = mysqli_fetch_assoc($cek_diperiksa);
     $id_p_aktif = $pasien_diperiksa['id_pasien'];
@@ -84,8 +112,8 @@ if ($cek_diperiksa && mysqli_num_rows($cek_diperiksa) > 0) {
     $status_pasien_label = ($data_hitung['total'] > 0) ? "Pasien Lama" : "Pasien Baru";
 }
 
-// QUERY ANTREAN AKTIF
-$daftar_antrean = mysqli_query($koneksi, "SELECT k.id_kunjungan, k.nomor_antrean, p.nama_lengkap, p.tanggal_lahir, k.keluhan FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE k.status_antrean = 'Menunggu' ORDER BY k.id_kunjungan ASC");
+// 📋 QUERY ANTREAN AKTIF HARI INI (Selaras: Dipanggil, Diperiksa, & Menunggu hari ini)
+$daftar_antrean = mysqli_query($koneksi, "SELECT k.id_kunjungan, k.nomor_antrean, k.status_antrean, k.loket_meja, p.nama_lengkap, p.tanggal_lahir, k.keluhan FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE DATE(k.tanggal_kunjungan) = '$today' AND k.status_antrean IN ('Dipanggil', 'Menunggu', 'Diperiksa') ORDER BY CASE WHEN k.status_antrean = 'Dipanggil' THEN 1 WHEN k.status_antrean = 'Diperiksa' THEN 2 ELSE 3 END, k.id_kunjungan ASC");
 
 // QUERY MASTER DATA PASIEN
 if (!empty($search_keyword)) {
@@ -104,392 +132,207 @@ $master_pasien = mysqli_query($koneksi, $query_master_pasien);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
+        *, *::before, *::after { box-sizing: border-box; }
         :root {
-            --bg: #f0f4f8;
+            --bg: #f4f4f9;
             --white: #ffffff;
             --blue: #2563eb;
             --blue-light: #eff6ff;
             --green: #16a34a;
-            --green-light: #f0fdf4;
             --red: #dc2626;
-            --red-light: #fef2f2;
-            --amber: #d97706;
-            --amber-light: #fffbeb;
-            --teal: #0d9488;
-            --teal-light: #f0fdfa;
-            --purple: #7c3aed;
-            --purple-light: #f5f3ff;
             --text: #1e293b;
             --text-mid: #475569;
             --text-light: #94a3b8;
             --border: #e2e8f0;
-            --radius: 12px;
-            --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 4px 16px rgba(0,0,0,0.04);
         }
+        body { font-family: 'Inter', Arial, sans-serif; margin: 20px; background-color: #f4f4f9; color: #1e293b; display: flex; gap: 20px; }
+        @media (max-width: 960px) { body { flex-direction: column; margin: 12px; } }
+        .sidebar-left { flex: 1.2; display: flex; flex-direction: column; gap: 15px; }
+        .box { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
+        .box-pemeriksaan { flex: 2; background: #fff; border-top: 5px solid #28a745; height: fit-content; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+        table, th, td { border: 1px solid #eee; }
+        th, td { padding: 8px; text-align: left; }
+        th { background-color: #f8f9fa; color: #333; }
+        .btn-periksa { background: #28a745; color: white; padding: 4px 8px; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 12px; }
+        .btn-batal { background: #dc3545; color: white; padding: 4px 8px; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 12px; }
+        .btn-antreskan { background: #007BFF; color: white; padding: 4px 8px; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: bold; }
+        .btn-simpan { background: #16a34a; color: white; padding: 13px; border: none; border-radius: 8px; width: 100%; font-weight: bold; font-size: 15px; cursor: pointer; margin-top: 10px; }
+        .btn-simpan:hover { background: #15803d; }
+        .badge { padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: bold; color: white; display: inline-block; }
+        .badge-baru { background-color: #28a745; }
+        .badge-lama { background-color: #007BFF; }
+        .alert { padding: 10px 14px; background: #d4edda; color: #155724; border-radius: 8px; font-weight: bold; text-align: center; border: 1px solid #c3e6cb; }
+        .input-inline { border: 1px solid #ccc; padding: 6px; width: 100%; box-sizing: border-box; }
+        .search-container { display: flex; gap: 5px; margin-bottom: 10px; }
+        .search-input { flex: 1; padding: 7px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; }
+        .btn-search { background: #6c757d; color: white; border: none; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
 
-        body {
-            font-family: 'Inter', sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        /* ===== TOPBAR ===== */
-        .topbar {
-            background: var(--white);
-            border-bottom: 1px solid var(--border);
-            padding: 12px 24px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-        }
-        .topbar-brand { display: flex; align-items: center; gap: 10px; }
-        .topbar-icon {
-            width: 38px; height: 38px;
-            background: linear-gradient(135deg,#16a34a,#15803d);
-            border-radius: 10px;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 18px;
-        }
-        .topbar-title { font-size: 15px; font-weight: 800; color: var(--text); }
-        .topbar-sub { font-size: 11px; color: var(--text-light); font-weight: 500; }
-        .topbar-nav { display: flex; gap: 8px; align-items: center; }
-        .nav-btn {
-            padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 700;
-            text-decoration: none; border: 1px solid var(--border); color: var(--text-mid);
-            background: var(--white); display: flex; align-items: center; gap: 5px;
-            transition: all 0.15s;
-        }
-        .nav-btn:hover { background: var(--blue-light); color: var(--blue); border-color: #bfdbfe; }
-        .nav-btn.active { background: var(--green); color: white; border-color: var(--green); }
-
-        /* ===== LAYOUT ===== */
-        .main-wrap {
-            display: grid;
-            grid-template-columns: 320px 1fr;
-            gap: 20px;
-            padding: 20px;
-            flex: 1;
-        }
-
-        .sidebar { display: flex; flex-direction: column; gap: 16px; }
-
-        .card {
-            background: var(--white);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow);
-            border: 1px solid var(--border);
-            overflow: hidden;
-        }
-        .card-header {
-            padding: 14px 18px;
-            border-bottom: 1px solid var(--border);
-            display: flex; align-items: center; justify-content: space-between;
-        }
-        .card-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
-        .card-body { padding: 16px 18px; }
-
-        /* ===== ANTREAN LIST ===== */
-        .antrean-item {
-            display: flex; align-items: center; justify-content: space-between;
-            padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-            margin-bottom: 8px; background: #fafafa;
-            gap: 8px;
-        }
-        .antrean-item:last-child { margin-bottom: 0; }
-        .antrean-no {
-            background: var(--blue); color: white;
-            font-size: 11px; font-weight: 800; padding: 3px 8px;
-            border-radius: 6px; min-width: 44px; text-align: center;
-        }
-        .antrean-nama { font-size: 13px; font-weight: 600; }
-        .antrean-keluhan { font-size: 11px; color: var(--text-mid); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
-        .btn-sm {
-            padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 6px;
-            border: none; cursor: pointer; text-decoration: none; white-space: nowrap;
-            display: inline-flex; align-items: center; gap: 4px;
-        }
-        .btn-green { background: var(--green); color: white; }
-        .btn-red { background: var(--red); color: white; }
-        .btn-blue { background: var(--blue); color: white; }
-
-        /* ===== SEARCH ===== */
-        .search-row { display: flex; gap: 6px; margin-bottom: 12px; }
-        .search-input {
-            flex: 1; padding: 8px 12px; font-size: 12px;
-            border: 1px solid var(--border); border-radius: 8px; outline: none;
-            font-family: inherit;
-        }
-        .search-input:focus { border-color: var(--blue); }
-
-        /* ===== MASTER PASIEN ===== */
-        .pasien-item {
-            display: flex; align-items: center; justify-content: space-between;
-            padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
-            margin-bottom: 6px; gap: 8px;
-        }
-        .pasien-nama { font-size: 12px; font-weight: 600; }
-        .pasien-info { font-size: 11px; color: var(--text-mid); }
-
-        /* ===== RUANG PERIKSA ===== */
-        .periksa-wrap {
-            display: flex; flex-direction: column; gap: 16px;
-        }
-
-        .periksa-header {
-            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-        }
-        .periksa-title { font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
-        .badge {
-            font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px;
-        }
-        .badge-baru { background: #dcfce7; color: #15803d; }
-        .badge-lama { background: #dbeafe; color: #1d4ed8; }
-
-        /* Pasien info strip */
-        .pasien-strip {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-            gap: 10px;
-        }
-        .strip-field label {
-            display: block; font-size: 10px; font-weight: 700; color: var(--text-light);
-            text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;
-        }
-        .strip-input {
-            width: 100%; padding: 8px 10px; font-size: 13px;
-            border: 1px solid var(--border); border-radius: 8px; outline: none;
-            font-family: inherit; color: var(--text); background: white;
-        }
+        /* Form Pemeriksaan & Anamnesa Gigi */
+        .periksa-wrap { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+        .pasien-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+        .strip-field label { display: block; font-size: 10.5px; font-weight: 700; color: var(--text-mid); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+        .strip-input { width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-family: inherit; color: var(--text); background: #fff; }
         .strip-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
         select.strip-input { cursor: pointer; }
-
-        /* Section divider */
-        .section-label {
-            font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;
-            color: var(--text-mid); padding: 8px 14px;
-            background: var(--bg); border-radius: 8px;
-            border-left: 3px solid var(--blue);
-            margin: 4px 0;
-        }
-
-        /* Vital signs grid */
-        .vitals-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-        }
-
-        /* Anamnesa grid */
-        .anamnesa-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-        }
-
-        /* Skala nyeri slider */
+        .section-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-mid); padding: 8px 12px; background: #f8fafc; border-radius: 8px; border-left: 3px solid var(--blue); margin: 4px 0; }
+        .vitals-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .anamnesa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .skala-wrap { display: flex; align-items: center; gap: 10px; }
-        .skala-slider {
-            flex: 1; -webkit-appearance: none; height: 6px;
-            border-radius: 4px; outline: none; cursor: pointer;
-            background: linear-gradient(to right, #22c55e 0%, #facc15 50%, #ef4444 100%);
-        }
-        .skala-slider::-webkit-slider-thumb {
-            -webkit-appearance: none; width: 18px; height: 18px;
-            border-radius: 50%; background: white;
-            border: 2px solid var(--blue); cursor: pointer;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.2);
-        }
-        .skala-val {
-            width: 32px; height: 32px; border-radius: 50%;
-            background: var(--blue); color: white;
-            font-size: 13px; font-weight: 800;
-            display: flex; align-items: center; justify-content: center;
-        }
-
-        /* Textarea */
-        .rm-textarea {
-            width: 100%; padding: 10px 12px; font-size: 13px;
-            border: 1px solid var(--border); border-radius: 8px; outline: none;
-            font-family: inherit; resize: vertical; color: var(--text);
-        }
+        .skala-slider { flex: 1; -webkit-appearance: none; height: 6px; border-radius: 4px; outline: none; cursor: pointer; background: linear-gradient(to right, #22c55e 0%, #facc15 50%, #ef4444 100%); }
+        .skala-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--blue); cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        .skala-val { width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .rm-textarea { width: 100%; padding: 9px 11px; font-size: 13px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-family: inherit; resize: vertical; color: var(--text); }
         .rm-textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.08); }
-
-        /* Submit btn */
-        .btn-simpan {
-            width: 100%; padding: 14px; background: var(--green);
-            color: white; border: none; border-radius: 10px;
-            font-size: 15px; font-weight: 800; cursor: pointer;
-            display: flex; align-items: center; justify-content: center; gap: 8px;
-            transition: background 0.15s;
-        }
-        .btn-simpan:hover { background: #15803d; }
-
-        /* Alert */
-        .alert-success {
-            padding: 12px 16px; background: #dcfce7; color: #15803d;
-            border-radius: 10px; font-weight: 700; font-size: 13px;
-            border: 1px solid #bbf7d0; display: flex; align-items: center; gap: 8px;
-        }
-        .alert-warning {
-            padding: 12px 16px; background: #fffbeb; color: #92400e;
-            border-radius: 10px; font-weight: 700; font-size: 13px;
-            border: 1px solid #fde68a;
-        }
-
-        /* Empty state */
-        .empty-state {
-            text-align: center; padding: 60px 20px; color: var(--text-light);
-        }
-        .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
-        .empty-state p { font-size: 14px; font-weight: 600; }
-        .empty-state small { font-size: 12px; }
-
-        /* Responsive */
-        @media (max-width: 1024px) {
-            .main-wrap { grid-template-columns: 280px 1fr; }
-            .vitals-grid { grid-template-columns: repeat(3, 1fr); }
-        }
+        .empty-state { text-align: center; padding: 50px 20px; color: #64748b; }
+        .empty-state .icon { font-size: 42px; margin-bottom: 10px; }
         @media (max-width: 768px) {
-            .main-wrap { grid-template-columns: 1fr; }
-            .topbar-nav { display: none; }
-            .vitals-grid { grid-template-columns: repeat(2, 1fr); }
-            .anamnesa-grid { grid-template-columns: 1fr; }
-            .pasien-strip { grid-template-columns: 1fr 1fr; }
-        }
-        @media (max-width: 480px) {
-            .main-wrap { padding: 12px; gap: 12px; }
-            .vitals-grid { grid-template-columns: 1fr 1fr; }
-            .pasien-strip { grid-template-columns: 1fr; }
+            .vitals-grid, .anamnesa-grid, .pasien-strip { grid-template-columns: 1fr; }
         }
     </style>
 </head>
 <body>
 
-<!-- TOPBAR -->
-<div class="topbar">
-    <div class="topbar-brand">
-        <div class="topbar-icon">🩺</div>
-        <div>
-            <div class="topbar-title">Ruang Dokter</div>
-            <div class="topbar-sub">Praktek Mandiri drg. Azwari</div>
-        </div>
-    </div>
-    <div class="topbar-nav">
-        <a href="dashboard_admin.php" class="nav-btn">🏠 Dashboard</a>
-        <a href="pengumuman_antrean.php" class="nav-btn">📢 Antrean</a>
-        <a href="monitor_antrean.php" target="_blank" class="nav-btn">📺 Monitor TV</a>
-        <a href="laporan.php" target="_blank" class="nav-btn">📥 Laporan</a>
-        <a href="dokter.php" class="nav-btn active">🩺 Ruang Dokter</a>
-    </div>
-</div>
+    <!-- CONTAINER KIRI (ANTREAN & MASTER DATA) -->
+    <div class="sidebar-left">
 
-<div class="main-wrap">
-
-    <!-- ===== SIDEBAR KIRI ===== -->
-    <div class="sidebar">
-
-        <?php if ($pesan): ?>
-            <div class="<?php echo strpos($pesan,'✅') !== false ? 'alert-success' : 'alert-warning'; ?>">
-                <?php echo $pesan; ?>
+        <!-- HEADER TANGGAL & AKUN DOKTER -->
+        <div style="background:#fff; padding:12px 20px; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,0.05); border:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='login_utama.php'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">← Kembali</button>
+                <div>
+                    <h2 style="margin:0; font-size:18px; color:#333;">🩺 Ruang Dokter (POV Dokter)</h2>
+                    <small style="color:#0d9488; font-weight:bold;">Login: <?php echo htmlspecialchars($_SESSION['staf_nama'] ?? 'drg. Azwari'); ?> • Praktek Mandiri drg. Azwari</small>
+                </div>
             </div>
+            <div style="text-align:right; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:13px; font-weight:bold; color:#333;"><?php echo strftime('%A', time()); ?>, <?php echo date('d M Y'); ?></div>
+                    <small style="color:#888;"><?php echo date('H:i'); ?> WIB</small>
+                </div>
+                <a href="monitor_antrean.php" target="_blank" style="background:#0284c7; color:#fff; padding:6px 10px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">📺 TV</a>
+                <a href="pengaturan_akun_staf.php" style="background:#e0f2fe; color:#0369a1; padding:6px 10px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">⚙️ Akun</a>
+                <a href="portal.php" style="background:#f1f5f9; color:#334155; padding:6px 10px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">Portal</a>
+                <a href="logout_staf.php?role=dokter" style="background:#fee2e2; color:#dc2626; padding:6px 10px; border-radius:6px; text-decoration:none; font-size:12px; font-weight:bold;">Keluar</a>
+            </div>
+        </div>
+
+        <!-- PENGUMUMAN NOTIFIKASI -->
+        <?php if ($pesan != ""): ?>
+            <div class="alert"><?php echo $pesan; ?></div>
         <?php endif; ?>
 
-        <!-- BOX: ANTREAN AKTIF -->
-        <div class="card">
-            <div class="card-header">
-                <div class="card-title">📋 Antrean Menunggu</div>
-                <span style="font-size:11px;color:var(--text-light);font-weight:600;">
-                    <?php
-                    $cnt = $daftar_antrean ? mysqli_num_rows($daftar_antrean) : 0;
-                    echo $cnt . ' pasien';
+        <!-- BOX 1: ANTREAN AKTIF HARI INI -->
+        <div class="box">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h3 style="margin:0;">📋 Antrean Pasien</h3>
+                <a href="laporan.php" target="_blank" style="background:#17a2b8; color:white; padding:5px 10px; text-decoration:none; border-radius:4px; font-size:12px; font-weight:bold;">📥 Excel Report</a>
+            </div>
+
+            <div id="dokterQueueWrap">
+            <?php if (!$daftar_antrean || mysqli_num_rows($daftar_antrean) == 0): ?>
+                <p style="color: #999; font-size:13px;">Belum ada pasien dalam antrean aktif hari ini.</p>
+            <?php else: ?>
+                <table>
+                    <?php while($row = mysqli_fetch_assoc($daftar_antrean)):
+                        $noJs = htmlspecialchars($row['nomor_antrean'] ?: 'A-000', ENT_QUOTES);
+                        $loketJs = htmlspecialchars($row['loket_meja'] ?: 'Ruangan Pemeriksaan', ENT_QUOTES);
+                        $st = $row['status_antrean'];
                     ?>
-                </span>
-            </div>
-            <div class="card-body" style="padding:12px;">
-                <?php if (!$daftar_antrean || mysqli_num_rows($daftar_antrean) == 0): ?>
-                    <p style="color:var(--text-light);font-size:12px;text-align:center;padding:16px 0;">
-                        Belum ada pasien dalam antrean aktif.
-                    </p>
-                <?php else: ?>
-                    <?php while($row = mysqli_fetch_assoc($daftar_antrean)): ?>
-                        <div class="antrean-item">
-                            <div class="antrean-no"><?php echo htmlspecialchars($row['nomor_antrean'] ?: '#'); ?></div>
-                            <div style="flex:1;min-width:0;">
-                                <div class="antrean-nama"><?php echo htmlspecialchars($row['nama_lengkap']); ?></div>
-                                <div class="antrean-keluhan"><?php echo htmlspecialchars($row['keluhan']); ?></div>
-                            </div>
-                            <div style="display:flex;gap:4px;flex-shrink:0;">
-                                <a href="dokter.php?aksi=periksa&id=<?php echo $row['id_kunjungan']; ?>" class="btn-sm btn-green">▶ Panggil</a>
-                                <a href="dokter.php?aksi=batal&id=<?php echo $row['id_kunjungan']; ?>" class="btn-sm btn-red" onclick="return confirm('Batalkan antrean ini?')">✕</a>
-                            </div>
-                        </div>
+                        <tr>
+                            <td>
+                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+                                    <span style="background:#e0f2fe; color:#0284c7; font-weight:800; font-size:11px; padding:2px 7px; border-radius:5px;"><?php echo htmlspecialchars($row['nomor_antrean'] ?: 'A-000'); ?></span>
+                                    <strong><?php echo htmlspecialchars($row['nama_lengkap']); ?></strong>
+                                    <?php if ($st === 'Dipanggil'): ?>
+                                        <span class="badge" style="background:#0284c7;">📢 Dipanggil</span>
+                                    <?php elseif ($st === 'Diperiksa'): ?>
+                                        <span class="badge badge-baru">🩺 Diperiksa</span>
+                                    <?php else: ?>
+                                        <span class="badge" style="background:#d97706;">⏳ Menunggu</span>
+                                    <?php endif; ?>
+                                </div>
+                                <small style="color:#666;"><?php echo date('d M Y', strtotime($row['tanggal_lahir'])); ?> • <?php echo htmlspecialchars($row['keluhan'] ?: '-'); ?></small>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <button type="button" onclick="panggilDariDokter(<?php echo (int)$row['id_kunjungan']; ?>, '<?php echo $noJs; ?>', '<?php echo $loketJs; ?>')" style="background:<?php echo $st === 'Dipanggil' ? '#f59e0b' : '#0284c7'; ?>; color:#fff; border:none; padding:4px 8px; border-radius:4px; font-weight:bold; cursor:pointer; font-size:12px;">
+                                    <?php echo $st === 'Dipanggil' ? '🔁 Ulang' : '📢 Panggil'; ?>
+                                </button>
+                                <a href="dokter.php?aksi=periksa&id=<?php echo $row['id_kunjungan']; ?>" class="btn-periksa">🩺 Periksa</a>
+                                <a href="dokter.php?aksi=batal&id=<?php echo $row['id_kunjungan']; ?>" class="btn-batal" onclick="return confirm('Batalkan?')">✕</a>
+                            </td>
+                        </tr>
                     <?php endwhile; ?>
-                <?php endif; ?>
+                </table>
+            <?php endif; ?>
             </div>
         </div>
 
-        <!-- BOX: BUKU REGISTRASI -->
-        <div class="card">
-            <div class="card-header">
-                <div class="card-title">🔍 Buku Registrasi Pasien</div>
-            </div>
-            <div class="card-body">
-                <form action="dokter.php" method="GET" class="search-row">
-                    <input type="text" name="search" class="search-input" placeholder="Ketik nama pasien..." value="<?php echo htmlspecialchars($search_keyword); ?>">
-                    <button type="submit" class="btn-sm btn-blue" style="padding:8px 12px;">Cari</button>
-                    <?php if(!empty($search_keyword)): ?>
-                        <a href="dokter.php" class="btn-sm" style="background:#e2e8f0;color:#333;padding:8px 10px;">✕</a>
+        <!-- BOX 2: MASTER DATA REGISTER PASIEN + SEARCH -->
+        <div class="box" style="background: #edf2f7;">
+            <h3 style="margin-top:0; margin-bottom:10px;">🔍 Buku Registrasi & Cari Pasien</h3>
+
+            <form action="dokter.php" method="GET" class="search-container">
+                <input type="text" name="search" class="search-input" placeholder="Ketik nama pasien lama..." value="<?php echo htmlspecialchars($search_keyword); ?>">
+                <button type="submit" class="btn-search">Cari</button>
+                <?php if(!empty($search_keyword)): ?>
+                    <a href="dokter.php" style="background:#e2e8f0; color:#333; padding:6px 10px; text-decoration:none; border-radius:6px; font-size:12px; font-weight:bold;">Reset</a>
+                <?php endif; ?>
+            </form>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nama Pasien (Master)</th>
+                        <th>Aksi Cepat</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if(!$master_pasien || mysqli_num_rows($master_pasien) == 0): ?>
+                        <tr><td colspan="2" style="color:#777; text-align:center;">Pasien tidak ditemukan.</td></tr>
+                    <?php else: ?>
+                        <?php while($p = mysqli_fetch_assoc($master_pasien)): ?>
+                            <tr>
+                                <td>
+                                    <strong><?php echo htmlspecialchars($p['nama_lengkap']); ?></strong><br>
+                                    <small><?php echo date('d M Y', strtotime($p['tanggal_lahir'])); ?> | <?php echo htmlspecialchars($p['alamat']); ?></small>
+                                </td>
+                                <td>
+                                    <a href="dokter.php?aksi=antreskan&id_pasien=<?php echo $p['id_pasien']; ?>" class="btn-antreskan">+ Antrean</a>
+                                </td>
+                            </tr>
+                        <?php endwhile; ?>
                     <?php endif; ?>
-                </form>
-
-                <?php if (!$master_pasien || mysqli_num_rows($master_pasien) == 0): ?>
-                    <p style="color:var(--text-light);font-size:12px;text-align:center;padding:12px 0;">Pasien tidak ditemukan.</p>
-                <?php else: ?>
-                    <?php while($p = mysqli_fetch_assoc($master_pasien)): ?>
-                        <div class="pasien-item">
-                            <div style="min-width:0;">
-                                <div class="pasien-nama"><?php echo htmlspecialchars($p['nama_lengkap']); ?></div>
-                                <div class="pasien-info"><?php echo date('d M Y', strtotime($p['tanggal_lahir'])); ?> · <?php echo htmlspecialchars(substr($p['alamat'],0,30)); ?>…</div>
-                            </div>
-                            <a href="dokter.php?aksi=antreskan&id_pasien=<?php echo $p['id_pasien']; ?>" class="btn-sm btn-blue" style="flex-shrink:0;">+ Antrean</a>
-                        </div>
-                    <?php endwhile; ?>
-                <?php endif; ?>
-            </div>
+                </tbody>
+            </table>
         </div>
 
-    </div><!-- end sidebar -->
+    </div><!-- end sidebar-left -->
 
-    <!-- ===== RUANG PERIKSA ===== -->
-    <div class="card" style="height:fit-content;">
-        <div class="card-header" style="border-left: 4px solid var(--green); padding:16px 20px;">
-            <div class="periksa-title">
+    <!-- CONTAINER KANAN (RUANG PERIKSA & ANAMNESA GIGI) -->
+    <div class="box box-pemeriksaan">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #e2e8f0; padding-bottom:12px; margin-bottom:14px;">
+            <h3 style="margin:0;">
                 🩺 Ruang Pemeriksaan
-                <?php if($pasien_diperiksa): ?>
+                <?php if($pasien_diperiksa != null): ?>
                     <span class="badge <?php echo ($status_pasien_label == 'Pasien Lama') ? 'badge-lama' : 'badge-baru'; ?>">
                         <?php echo $status_pasien_label; ?>
                     </span>
                 <?php endif; ?>
-            </div>
-            <?php if($pasien_diperiksa): ?>
-                <div style="font-size:11px;color:var(--text-light);font-weight:600;">
+            </h3>
+            <?php if($pasien_diperiksa != null): ?>
+                <span style="font-size:12px; color:#475569; font-weight:700;">
                     No. <?php echo htmlspecialchars($pasien_diperiksa['nomor_antrean'] ?? '-'); ?>
-                </div>
+                </span>
             <?php endif; ?>
         </div>
 
-        <div class="card-body">
+        <div>
             <?php if ($pasien_diperiksa == null): ?>
                 <div class="empty-state">
                     <div class="icon">🪑</div>
-                    <p>Belum ada pasien yang dipanggil</p>
-                    <small>Pilih pasien dari antrean di sebelah kiri, lalu klik <strong>▶ Panggil</strong></small>
+                    <p style="margin:0 0 6px; font-weight:700; color:#334155;">Belum ada pasien yang sedang diperiksa</p>
+                    <small>Pilih pasien dari daftar antrean di sebelah kiri, lalu klik <strong>🩺 Periksa</strong></small>
                 </div>
 
             <?php else: ?>
@@ -632,27 +475,99 @@ $master_pasien = mysqli_query($koneksi, $query_master_pasien);
                     <div class="section-label">📝 Rekam Medis & Tindakan</div>
                     <div style="display:flex;flex-direction:column;gap:10px;">
                         <div>
-                            <label style="font-size:11px;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px;">Diagnosa</label>
-                            <textarea name="diagnosa" class="rm-textarea" rows="2" placeholder="Contoh: Karies dentin gigi 36 / Pulpitis reversibel"><?php echo htmlspecialchars($pasien_diperiksa['diagnosa'] ?? ''); ?></textarea>
+                            <label style="font-size:11px;font-weight:700;color:var(--text-mid);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px;">Diagnosa (Deskripsi Medis)</label>
+                            <textarea name="diagnosa" class="rm-textarea" rows="2" required placeholder="Contoh: Karies dentin gigi 36 / Pulpitis reversibel"><?php echo htmlspecialchars($pasien_diperiksa['diagnosa'] ?? ''); ?></textarea>
                         </div>
                         <div>
-                            <label style="font-size:11px;font-weight:700;color:var(--text-light);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px;">Terapi Tindakan & Resep Obat</label>
-                            <textarea name="terapi_penanganan" class="rm-textarea" rows="3" placeholder="Contoh: Tambal komposit gigi 36 / Amoxicillin 500mg 3x1"><?php echo htmlspecialchars($pasien_diperiksa['terapi_penanganan'] ?? ''); ?></textarea>
+                            <label style="font-size:11px;font-weight:700;color:var(--text-mid);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px;">Terapi Tindakan & Resep Obat</label>
+                            <textarea name="terapi_penanganan" class="rm-textarea" rows="3" required placeholder="Contoh: Tambal komposit gigi 36 / Amoxicillin 500mg 3x1"><?php echo htmlspecialchars($pasien_diperiksa['terapi_penanganan'] ?? ''); ?></textarea>
                         </div>
                     </div>
 
                     <!-- TOMBOL SIMPAN -->
                     <button type="submit" name="simpan_rekam_medis" class="btn-simpan">
-                        ✓ Simpan Rekam Medis & Selesaikan Kunjungan
+                        ✓ Simpan Rekam Medis &amp; Selesai Berobat
                     </button>
 
                 </div><!-- end periksa-wrap -->
             </form>
             <?php endif; ?>
         </div>
-    </div><!-- end card ruang periksa -->
+    </div><!-- end box-pemeriksaan -->
 
-</div><!-- end main-wrap -->
+<script src="suara_antrean.js"></script>
+<script>
+function escHtmlDok(str) {
+    return String(str || '').replace(/[&<>"']/g, function(m) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+    });
+}
 
+async function panggilDariDokter(idKunjungan, nomorAntrean, loketMeja) {
+    if (window.KlinikVoice) {
+        window.KlinikVoice.speak(nomorAntrean, loketMeja || 'Ruangan Pemeriksaan');
+    }
+    try {
+        const fd = new FormData();
+        fd.append('aksi', 'update_status');
+        fd.append('id_kunjungan', idKunjungan);
+        fd.append('status', 'Dipanggil');
+        fd.append('loket_meja', loketMeja || 'Ruangan Pemeriksaan');
+        const res = await fetch('api_antrean.php', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.status === 'success') {
+            await syncDokterQueue();
+        } else {
+            alert('Gagal: ' + (data.message || 'Tidak diketahui'));
+        }
+    } catch (e) {}
+}
+
+async function syncDokterQueue() {
+    try {
+        const res = await fetch('api_antrean.php?aksi=get_antrean_hari_ini&t=' + Date.now());
+        const data = await res.json();
+        if (data.status !== 'success') return;
+        const wrap = document.getElementById('dokterQueueWrap');
+        if (!wrap) return;
+        const rows = (data.antrean || []).filter(r => ['Dipanggil', 'Diperiksa', 'Menunggu'].includes(r.status_antrean));
+        if (!rows.length) {
+            wrap.innerHTML = '<p style="color: #999; font-size:13px;">Belum ada pasien dalam antrean aktif hari ini.</p>';
+            return;
+        }
+        let html = '<table>';
+        rows.forEach(row => {
+            const st = row.status_antrean;
+            const noEsc = escHtmlDok(row.nomor_antrean);
+            const loketEsc = escHtmlDok(row.loket_meja);
+            let stBadge = '<span class="badge" style="background:#d97706;">⏳ Menunggu</span>';
+            if (st === 'Dipanggil') stBadge = '<span class="badge" style="background:#0284c7;">📢 Dipanggil</span>';
+            else if (st === 'Diperiksa') stBadge = '<span class="badge badge-baru">🩺 Diperiksa</span>';
+            const btnBg = st === 'Dipanggil' ? '#f59e0b' : '#0284c7';
+            const btnTxt = st === 'Dipanggil' ? '🔁 Ulang' : '📢 Panggil';
+            html += `
+                <tr>
+                    <td>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+                            <span style="background:#e0f2fe; color:#0284c7; font-weight:800; font-size:11px; padding:2px 7px; border-radius:5px;">${noEsc}</span>
+                            <strong>${escHtmlDok(row.nama_lengkap)}</strong>
+                            ${stBadge}
+                        </div>
+                        <small style="color:#666;">${escHtmlDok(row.tgl_lahir_fmt)} • ${escHtmlDok(row.keluhan)}</small>
+                    </td>
+                    <td style="text-align: right; white-space: nowrap;">
+                        <button type="button" onclick="panggilDariDokter(${row.id_kunjungan}, '${noEsc}', '${loketEsc}')" style="background:${btnBg}; color:#fff; border:none; padding:4px 8px; border-radius:4px; font-weight:bold; cursor:pointer; font-size:12px;">${btnTxt}</button>
+                        <a href="dokter.php?aksi=periksa&id=${row.id_kunjungan}" class="btn-periksa">🩺 Periksa</a>
+                        <a href="dokter.php?aksi=batal&id=${row.id_kunjungan}" class="btn-batal" onclick="return confirm('Batalkan?')">✕</a>
+                    </td>
+                </tr>
+            `;
+        });
+        html += '</table>';
+        wrap.innerHTML = html;
+    } catch (e) {}
+}
+setInterval(syncDokterQueue, 3000);
+</script>
 </body>
 </html>

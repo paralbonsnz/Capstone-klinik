@@ -1,14 +1,17 @@
 
 
 <?php
-session_start();
+include 'auth_staf.php';
+require_staf_role(['admin'], 'admin');
 include 'koneksi.php';
+
+$base_path = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/';
 
 // Menangani URL jika ada akhiran path agar tidak terkunci (contoh: dashboard_admin.php/index.php)
 if (!empty($_SERVER['PATH_INFO'])) {
     $target = trim($_SERVER['PATH_INFO'], '/');
     if (file_exists(__DIR__ . '/' . $target)) {
-        header("Location: /Capstone-klinik/" . $target);
+        header("Location: " . $base_path . $target);
         exit;
     }
 }
@@ -33,24 +36,26 @@ if (!empty($_SERVER['PATH_INFO'])) {
 // Status yang ada di DB: 'Menunggu', 'Diperiksa', 'Selesai'
 // ============================================================
 
+$today = date('Y-m-d');
+
 // 1. Total kunjungan hari ini
 $q_total_hari_ini = mysqli_query($koneksi,
     "SELECT COUNT(*) as total FROM kunjungan 
-     WHERE DATE(tanggal_kunjungan) = CURDATE()"
+     WHERE DATE(tanggal_kunjungan) = '$today'"
 );
 $total_hari_ini = ($r = mysqli_fetch_assoc($q_total_hari_ini)) ? (int)$r['total'] : 0;
 
-// 2. Pasien sedang menunggu
+// 2. Pasien sedang menunggu hari ini
 $q_menunggu = mysqli_query($koneksi,
     "SELECT COUNT(*) as total FROM kunjungan 
-     WHERE status_antrean = 'Menunggu'"
+     WHERE status_antrean = 'Menunggu' AND DATE(tanggal_kunjungan) = '$today'"
 );
 $total_menunggu = ($r = mysqli_fetch_assoc($q_menunggu)) ? (int)$r['total'] : 0;
 
-// 3. Pasien sedang diperiksa
+// 3. Pasien sedang diperiksa hari ini
 $q_diperiksa = mysqli_query($koneksi,
     "SELECT COUNT(*) as total FROM kunjungan 
-     WHERE status_antrean = 'Diperiksa'"
+     WHERE status_antrean = 'Diperiksa' AND DATE(tanggal_kunjungan) = '$today'"
 );
 $total_diperiksa = ($r = mysqli_fetch_assoc($q_diperiksa)) ? (int)$r['total'] : 0;
 
@@ -58,7 +63,7 @@ $total_diperiksa = ($r = mysqli_fetch_assoc($q_diperiksa)) ? (int)$r['total'] : 
 $q_selesai = mysqli_query($koneksi,
     "SELECT COUNT(*) as total FROM kunjungan 
      WHERE status_antrean = 'Selesai' 
-     AND DATE(tanggal_kunjungan) = CURDATE()"
+     AND DATE(tanggal_kunjungan) = '$today'"
 );
 $total_selesai = ($r = mysqli_fetch_assoc($q_selesai)) ? (int)$r['total'] : 0;
 
@@ -106,12 +111,12 @@ if ($total_minggu_lalu > 0) {
     $persen_minggu = $total_minggu_ini > 0 ? 100 : 0;
 }
 
-// 7. Daftar antrean aktif (Menunggu/Dipanggil/Diperiksa) untuk tabel cepat
+// 7. Daftar antrean aktif hari ini (selaras dengan Loket, Dokter & Monitor TV)
 $q_antrean_aktif = mysqli_query($koneksi,
-    "SELECT k.id_kunjungan, k.nomor_antrean, p.nama_lengkap, k.keluhan, k.status_antrean, k.tanggal_kunjungan
+    "SELECT k.id_kunjungan, k.nomor_antrean, p.nama_lengkap, k.keluhan, k.status_antrean, k.tanggal_kunjungan, k.loket_meja
      FROM kunjungan k 
      JOIN pasien p ON k.id_pasien = p.id_pasien 
-     WHERE k.status_antrean IN ('Menunggu','Dipanggil','Diperiksa') 
+     WHERE DATE(k.tanggal_kunjungan) = '$today' AND k.status_antrean IN ('Menunggu','Dipanggil','Diperiksa') 
      ORDER BY 
         CASE 
             WHEN k.status_antrean = 'Dipanggil' THEN 1
@@ -119,7 +124,7 @@ $q_antrean_aktif = mysqli_query($koneksi,
             ELSE 3
         END,
         k.id_kunjungan ASC 
-     LIMIT 10"
+     LIMIT 20"
 );
 
 // 8. Total pasien terdaftar di master data
@@ -154,7 +159,7 @@ $js_data   = json_encode($hari_data);
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <base href="/Capstone-klinik/">
+    <base href="<?php echo htmlspecialchars($base_path); ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard Klinik - Praktek Mandiri drg. Azwari</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -480,30 +485,56 @@ $js_data   = json_encode($hari_data);
         }
 
         /* ===== RESPONSIVE ===== */
+        .mobile-menu-btn {
+            display: none;
+            background: #0f172a;
+            color: #ffffff;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            align-items: center;
+            gap: 6px;
+        }
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 95;
+        }
+        .sidebar-backdrop.open { display: block; }
         @media (max-width: 1024px) {
             .grid-2 { grid-template-columns: 1fr; }
+            .mobile-menu-btn { display: inline-flex; }
+            .sidebar {
+                transform: translateX(-100%);
+                transition: transform 0.25s ease;
+            }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; }
+            .topbar { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
+            .content { padding: 16px; }
         }
         @media (max-width: 768px) {
-            :root { --sidebar-w: 0px; }
-            .sidebar { display: none; }
-            .main { margin-left: 0; }
-            .content { padding: 16px; }
-            .topbar { padding: 12px 16px; }
             .stat-grid { grid-template-columns: repeat(2, 1fr); }
         }
     </style>
 </head>
 <body>
 
+<div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleAdminSidebar(false)"></div>
+
 <!-- ==================== SIDEBAR ==================== -->
-<nav class="sidebar">
+<nav class="sidebar" id="adminSidebar">
     <div class="sidebar-brand">
         <div class="icon">
             <svg viewBox="0 0 24 24"><path d="M19 10.5h-5.5V5c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v5.5H5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5h5.5V19c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-5.5H19c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5z"/></svg>
         </div>
         <div>
             <div class="name">Praktek Mandiri drg. Azwari</div>
-            <div class="sub">SISTEM INFORMASI KLINIK</div>
         </div>
     </div>
 
@@ -529,10 +560,6 @@ $js_data   = json_encode($hari_data);
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             Loket Pendaftaran
         </a>
-        <a href="dokter.php" class="nav-item">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            Ruang Dokter
-        </a>
         <a href="laporan.php" class="nav-item">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
             Laporan Excel
@@ -540,9 +567,17 @@ $js_data   = json_encode($hari_data);
     </div>
 
     <div class="sidebar-footer">
-        <a href="login.php">
+        <a href="pengaturan_akun_staf.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            Pengaturan Akun
+        </a>
+        <a href="portal.php" style="margin-bottom:4px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            Portal Utama
+        </a>
+        <a href="logout_staf.php?role=admin">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            Kembali ke Login
+            Keluar (Admin)
         </a>
     </div>
 </nav>
@@ -552,11 +587,15 @@ $js_data   = json_encode($hari_data);
 
     <!-- TOPBAR -->
     <div class="topbar">
-        <div class="topbar-left">
-            <h1>Dashboard Klinik</h1>
-            <div class="breadcrumb">Pantau statistik kunjungan pasien secara real-time</div>
+        <div class="topbar-left" style="display:flex; align-items:center; gap:12px;">
+            <button type="button" class="mobile-menu-btn" onclick="toggleAdminSidebar(true)">☰ Menu</button>
+            <div>
+                <h1>Dashboard Klinik</h1>
+                <div class="breadcrumb">Pantau statistik kunjungan pasien secara real-time</div>
+            </div>
         </div>
         <div class="topbar-right">
+            <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='login_utama.php'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:7px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">← Kembali</button>
             <div class="topbar-time" id="jamSekarang">
                 <?php echo date('d M Y, H:i'); ?> WIB
             </div>
@@ -567,40 +606,6 @@ $js_data   = json_encode($hari_data);
     <!-- CONTENT -->
     <div class="content">
 
-        <!-- ===== QUICK ACCESS LINKS ===== -->
-        <div class="quicklink-grid">
-            <a href="pengumuman_antrean.php" class="quicklink-card" style="border-left: 4px solid #0284c7;">
-                <div class="ql-icon" style="background:#e0f2fe;">📢</div>
-                <div class="ql-title">Pengumuman Antrean</div>
-                <div class="ql-desc">Panggil & kelola antrean</div>
-            </a>
-            <a href="monitor_antrean.php" target="_blank" class="quicklink-card" style="border-left: 4px solid #0d9488;">
-                <div class="ql-icon" style="background:#ccfbf1;">📺</div>
-                <div class="ql-title">Monitor Antrean TV</div>
-                <div class="ql-desc">Tampilan TV ruang tunggu ↗</div>
-            </a>
-            <a href="rekapitulasi_antrean.php" class="quicklink-card" style="border-left: 4px solid #7c3aed;">
-                <div class="ql-icon" style="background:#f5f3ff;">📊</div>
-                <div class="ql-title">Rekapitulasi Antrean</div>
-                <div class="ql-desc">Laporan dan ekspor Excel</div>
-            </a>
-            <a href="index.php" class="quicklink-card">
-                <div class="ql-icon" style="background:#eff6ff;">📋</div>
-                <div class="ql-title">Loket Pendaftaran</div>
-                <div class="ql-desc">Daftarkan pasien baru</div>
-            </a>
-            <a href="dokter.php" class="quicklink-card">
-                <div class="ql-icon" style="background:#f0fdf4;">🩺</div>
-                <div class="ql-title">Ruang Dokter</div>
-                <div class="ql-desc">Periksa & isi rekam medis</div>
-            </a>
-            <a href="login.php" class="quicklink-card">
-                <div class="ql-icon" style="background:#fdf4ff;">👤</div>
-                <div class="ql-title">Portal Pasien</div>
-                <div class="ql-desc">Login portal mandiri</div>
-            </a>
-        </div>
-
         <!-- ===== STAT CARDS ===== -->
         <div class="stat-grid">
             <!-- Total Kunjungan Hari Ini -->
@@ -610,7 +615,7 @@ $js_data   = json_encode($hari_data);
                 </div>
                 <div class="stat-info">
                     <div class="stat-label">Kunjungan Hari Ini</div>
-                    <div class="stat-value"><?php echo $total_hari_ini; ?></div>
+                    <div class="stat-value" id="adminStatTotal"><?php echo $total_hari_ini; ?></div>
                     <div class="stat-desc">Total pasien datang hari ini</div>
                 </div>
             </div>
@@ -622,7 +627,7 @@ $js_data   = json_encode($hari_data);
                 </div>
                 <div class="stat-info">
                     <div class="stat-label">Sedang Menunggu</div>
-                    <div class="stat-value"><?php echo $total_menunggu; ?></div>
+                    <div class="stat-value" id="adminStatMenunggu"><?php echo $total_menunggu; ?></div>
                     <div class="stat-desc">Pasien dalam antrean aktif</div>
                 </div>
             </div>
@@ -634,7 +639,7 @@ $js_data   = json_encode($hari_data);
                 </div>
                 <div class="stat-info">
                     <div class="stat-label">Sedang Diperiksa</div>
-                    <div class="stat-value"><?php echo $total_diperiksa; ?></div>
+                    <div class="stat-value" id="adminStatDiperiksa"><?php echo $total_diperiksa; ?></div>
                     <div class="stat-desc">Pasien di ruang dokter</div>
                 </div>
             </div>
@@ -646,7 +651,7 @@ $js_data   = json_encode($hari_data);
                 </div>
                 <div class="stat-info">
                     <div class="stat-label">Selesai Hari Ini</div>
-                    <div class="stat-value"><?php echo $total_selesai; ?></div>
+                    <div class="stat-value" id="adminStatSelesai"><?php echo $total_selesai; ?></div>
                     <div class="stat-desc">Pasien selesai berobat hari ini</div>
                 </div>
             </div>
@@ -759,19 +764,21 @@ $js_data   = json_encode($hari_data);
             <div class="card-header">
                 <div class="card-title">
                     <span class="dot" style="background:#d97706;"></span>
-                    Antrean Aktif Saat Ini
+                    Antrean Aktif Hari Ini
                 </div>
-                <a href="dokter.php" style="font-size:12px; color:var(--blue); text-decoration:none; font-weight:600;">
-                    Kelola Antrean →
+                <a href="pengumuman_antrean.php" style="font-size:12px; color:var(--blue); text-decoration:none; font-weight:600;">
+                    Kelola &amp; Panggil Antrean →
                 </a>
             </div>
 
+            <div id="adminAntreanContainer">
             <?php if (mysqli_num_rows($q_antrean_aktif) == 0): ?>
                 <div class="empty-state">
                     <div class="icon">🎉</div>
-                    <div>Tidak ada pasien dalam antrean aktif saat ini.</div>
+                    <div>Tidak ada pasien dalam antrean aktif hari ini.</div>
                 </div>
             <?php else: ?>
+                <div style="overflow-x:auto;">
                 <table class="antrean-table">
                     <thead>
                         <tr>
@@ -781,6 +788,7 @@ $js_data   = json_encode($hari_data);
                             <th>Keluhan</th>
                             <th>Waktu Masuk</th>
                             <th>Status</th>
+                            <th style="text-align:right;">Panggil</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -810,11 +818,22 @@ $js_data   = json_encode($hari_data);
                                         <span class="badge diperiksa">Diperiksa</span>
                                     <?php endif; ?>
                                 </td>
+                                <td style="text-align:right; white-space:nowrap;">
+                                    <?php if ($row['status_antrean'] === 'Menunggu' || $row['status_antrean'] === 'Dipanggil'): ?>
+                                        <button type="button" onclick="panggilDariAdmin(<?php echo (int)$row['id_kunjungan']; ?>, '<?php echo htmlspecialchars($row['nomor_antrean'] ?: 'A-000', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($row['loket_meja'] ?: 'Ruangan Pemeriksaan', ENT_QUOTES); ?>')" style="background:#0284c7; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">
+                                            <?php echo $row['status_antrean'] === 'Dipanggil' ? '🔁 Panggil Ulang' : '📢 Panggil'; ?>
+                                        </button>
+                                    <?php else: ?>
+                                        <span style="font-size:11px; color:var(--text-light);">Diperiksa</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endwhile; ?>
                     </tbody>
                 </table>
+                </div>
             <?php endif; ?>
+            </div>
         </div>
 
         <!-- ===== TABEL TOP 5 PASIEN RUTIN ===== -->
@@ -941,7 +960,74 @@ function updateJam() {
         now.toLocaleDateString('id-ID', opts) + ' WIB';
 }
 setInterval(updateJam, 60000);
+
+function toggleAdminSidebar(open) {
+    const sb = document.getElementById('adminSidebar');
+    const bd = document.getElementById('sidebarBackdrop');
+    if (sb) sb.classList.toggle('open', open);
+    if (bd) bd.classList.toggle('open', open);
+}
+
+function escapeHtmlAdmin(str) {
+    return String(str || '').replace(/[&<>"']/g, function(m) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+    });
+}
+
+async function panggilDariAdmin(idKunjungan, nomorAntrean, loketMeja) {
+    if (window.KlinikVoice) {
+        window.KlinikVoice.speak(nomorAntrean, loketMeja || 'Ruangan Pemeriksaan');
+    }
+    const fd = new FormData();
+    fd.append('aksi', 'update_status');
+    fd.append('id_kunjungan', idKunjungan);
+    fd.append('status', 'Dipanggil');
+    fd.append('loket_meja', loketMeja || 'Ruangan Pemeriksaan');
+    await fetch('api_antrean.php', { method: 'POST', body: fd });
+    syncAdminQueue();
+}
+
+async function syncAdminQueue() {
+    try {
+        const res = await fetch('api_antrean.php?aksi=get_antrean_hari_ini&t=' + Date.now());
+        const data = await res.json();
+        if (data.status !== 'success') return;
+        document.getElementById('adminStatTotal').textContent = data.stat.total_ambil;
+        document.getElementById('adminStatMenunggu').textContent = data.stat.menunggu;
+        document.getElementById('adminStatDiperiksa').textContent = data.stat.diperiksa;
+        document.getElementById('adminStatSelesai').textContent = data.stat.selesai;
+
+        const aktif = (data.antrean || []).filter(r => ['Dipanggil', 'Diperiksa', 'Menunggu'].includes(r.status_antrean));
+        const wrap = document.getElementById('adminAntreanContainer');
+        if (!wrap) return;
+        if (!aktif.length) {
+            wrap.innerHTML = '<div class="empty-state"><div class="icon">🎉</div><div>Tidak ada pasien dalam antrean aktif hari ini.</div></div>';
+            return;
+        }
+        let rowsHtml = '';
+        aktif.forEach((row, idx) => {
+            const cls = row.status_antrean.toLowerCase();
+            const btnHtml = (row.status_antrean === 'Menunggu' || row.status_antrean === 'Dipanggil')
+                ? `<button type="button" onclick="panggilDariAdmin(${row.id_kunjungan}, '${escapeHtmlAdmin(row.nomor_antrean)}', '${escapeHtmlAdmin(row.loket_meja)}')" style="background:#0284c7; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">${row.status_antrean === 'Dipanggil' ? '🔁 Panggil Ulang' : '📢 Panggil'}</button>`
+                : '<span style="font-size:11px; color:var(--text-light);">Diperiksa</span>';
+            rowsHtml += `
+                <tr>
+                    <td style="color:var(--text-light); font-weight:600;">${idx + 1}</td>
+                    <td><span style="font-weight:800; color:#0284c7; background:#e0f2fe; padding:2px 8px; border-radius:6px; font-size:12px;">${escapeHtmlAdmin(row.nomor_antrean)}</span></td>
+                    <td><div class="nama">${escapeHtmlAdmin(row.nama_lengkap)}</div></td>
+                    <td><div class="keluhan">${escapeHtmlAdmin(row.keluhan)}</div></td>
+                    <td style="color:var(--text-mid); font-size:12.5px;">${escapeHtmlAdmin(row.waktu_masuk)}</td>
+                    <td><span class="badge ${cls}">${escapeHtmlAdmin(row.status_antrean)}</span></td>
+                    <td style="text-align:right; white-space:nowrap;">${btnHtml}</td>
+                </tr>
+            `;
+        });
+        wrap.innerHTML = `<div style="overflow-x:auto;"><table class="antrean-table"><thead><tr><th>#</th><th>No. Antrean</th><th>Nama Pasien</th><th>Keluhan</th><th>Waktu Masuk</th><th>Status</th><th style="text-align:right;">Panggil</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    } catch (e) {}
+}
+setInterval(syncAdminQueue, 3000);
 </script>
+<script src="suara_antrean.js"></script>
 
 </body>
 </html>

@@ -1,4 +1,6 @@
 <?php
+include 'auth_staf.php';
+require_staf_role(['petugas', 'admin'], 'petugas');
 include 'koneksi.php';
 include 'helper_antrean.php';
 
@@ -40,8 +42,8 @@ if (isset($_POST['tambah_pasien_baru'])) {
     $cek_antrean = mysqli_query($koneksi, "SELECT id_kunjungan FROM kunjungan WHERE id_pasien = '$id_pasien_fix' AND tanggal_kunjungan = '$tanggal_hari_ini' AND status_antrean NOT IN ('Selesai','Batal')");
     
     if (mysqli_num_rows($cek_antrean) == 0) {
-        $nomor_baru = generate_nomor_antrean($koneksi, 'Poli Umum', $tanggal_hari_ini);
-        $query_antrean = "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_fix', '$nomor_baru', 'Poli Umum', 'Ruang Poli Umum - Meja 1', '$tanggal_hari_ini', '$keluhan', 'Menunggu')";
+        $nomor_baru = generate_nomor_antrean($koneksi, 'Ruangan Pemeriksaan', $tanggal_hari_ini);
+        $query_antrean = "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_fix', '$nomor_baru', 'Ruangan Pemeriksaan', 'Ruangan Pemeriksaan', '$tanggal_hari_ini', '$keluhan', 'Menunggu')";
         if (mysqli_query($koneksi, $query_antrean)) {
             $pesan = $pesan_status . "Pasien berhasil dimasukkan ke antrean dengan No: <strong>$nomor_baru</strong>!";
         }
@@ -59,8 +61,8 @@ if (isset($_POST['antreskan_pasien_lama'])) {
     $cek_antrean = mysqli_query($koneksi, "SELECT id_kunjungan FROM kunjungan WHERE id_pasien = '$id_pasien_lama' AND tanggal_kunjungan = '$tanggal_hari_ini' AND status_antrean NOT IN ('Selesai','Batal')");
 
     if (mysqli_num_rows($cek_antrean) == 0) {
-        $nomor_baru = generate_nomor_antrean($koneksi, 'Poli Umum', $tanggal_hari_ini);
-        $query_antrean = "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_lama', '$nomor_baru', 'Poli Umum', 'Ruang Poli Umum - Meja 1', '$tanggal_hari_ini', '$keluhan_lama', 'Menunggu')";
+        $nomor_baru = generate_nomor_antrean($koneksi, 'Ruangan Pemeriksaan', $tanggal_hari_ini);
+        $query_antrean = "INSERT INTO kunjungan (id_pasien, nomor_antrean, poli_tujuan, loket_meja, tanggal_kunjungan, keluhan, status_antrean) VALUES ('$id_pasien_lama', '$nomor_baru', 'Ruangan Pemeriksaan', 'Ruangan Pemeriksaan', '$tanggal_hari_ini', '$keluhan_lama', 'Menunggu')";
         if (mysqli_query($koneksi, $query_antrean)) {
             $pesan = "Pasien lama berhasil dimasukkan kembali ke antrean hari ini dengan No: <strong>$nomor_baru</strong>!";
         }
@@ -69,8 +71,9 @@ if (isset($_POST['antreskan_pasien_lama'])) {
     }
 }
 
-// 📊 QUERY 1: TAMPILKAN DAFTAR ANTREAN HARI INI (Agar Admin bisa memantau kepadatan klinik)
-$daftar_antrean = mysqli_query($koneksi, "SELECT k.id_kunjungan, k.nomor_antrean, k.poli_tujuan, p.nama_lengkap, k.status_antrean, k.keluhan FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE DATE(k.tanggal_kunjungan) = CURDATE() ORDER BY k.id_kunjungan ASC");
+// 📊 QUERY 1: TAMPILKAN DAFTAR ANTREAN HARI INI (Selaras dengan Dashboard Admin, Ruang Dokter, & Monitor TV)
+$today = date('Y-m-d');
+$daftar_antrean = mysqli_query($koneksi, "SELECT k.id_kunjungan, k.nomor_antrean, k.poli_tujuan, k.loket_meja, p.nama_lengkap, k.status_antrean, k.keluhan FROM kunjungan k JOIN pasien p ON k.id_pasien = p.id_pasien WHERE DATE(k.tanggal_kunjungan) = '$today' ORDER BY CASE WHEN k.status_antrean = 'Dipanggil' THEN 1 WHEN k.status_antrean = 'Diperiksa' THEN 2 WHEN k.status_antrean = 'Menunggu' THEN 3 WHEN k.status_antrean = 'Selesai' THEN 4 ELSE 5 END, k.id_kunjungan ASC");
 
 // 👥 QUERY 2: BUKU REGISTRASI BESAR (Master Data Pasien + Search)
 if (!empty($search_keyword)) {
@@ -254,16 +257,22 @@ $master_pasien = mysqli_query($koneksi, $query_master);
     <!-- TOP HEADER NAVIGASI -->
     <div class="top-nav-bar" style="width:100%; position:fixed; top:0; left:0; right:0; z-index:99; border-radius:0; margin:0; padding:12px 24px;">
         <div style="display:flex; align-items:center; gap:12px;">
+            <button type="button" onclick="if (window.history.length > 1 && document.referrer && document.referrer !== window.location.href) { window.history.back(); } else { window.location.href='<?php echo (($_SESSION['staf_role'] ?? '') === 'admin') ? 'dashboard_admin.php' : 'login_utama.php'; ?>'; }" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">← Kembali</button>
             <span style="font-size:22px;">📋</span>
             <div>
                 <strong style="font-size:15px; color:#0f172a;">Loket Pendaftaran Pasien</strong>
-                <div style="font-size:11px; color:#64748b;">Praktek Mandiri drg. Azwari • Sistem Antrean Terpadu</div>
+                <div style="font-size:11px; color:#0284c7; font-weight:700;">Login: <?php echo htmlspecialchars($_SESSION['staf_nama'] ?? 'Petugas'); ?> • Praktek Mandiri drg. Azwari</div>
             </div>
         </div>
-        <div style="display:flex; gap:10px; align-items:center;">
-            <a href="dashboard_admin.php" style="background:#f1f5f9; color:#334155; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700;">🏠 Dashboard Admin</a>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <?php if (($_SESSION['staf_role'] ?? '') === 'admin'): ?>
+                <a href="dashboard_admin.php" style="background:#f1f5f9; color:#334155; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700;">🏠 Dashboard Admin</a>
+            <?php endif; ?>
             <a href="pengumuman_antrean.php" style="background:#e0f2fe; color:#0284c7; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700;">📢 Pengumuman Antrean</a>
             <a href="monitor_antrean.php" target="_blank" style="background:#0284c7; color:white; text-decoration:none; padding:6px 14px; border-radius:6px; font-size:12px; font-weight:700;">📺 Monitor TV ↗</a>
+            <a href="pengaturan_akun_staf.php" style="background:#fef3c7; color:#92400e; text-decoration:none; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:700;">⚙️ Akun</a>
+            <a href="portal.php" style="background:#f1f5f9; color:#334155; text-decoration:none; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:700;">Portal</a>
+            <a href="logout_staf.php?role=<?php echo urlencode($_SESSION['staf_role'] ?? 'petugas'); ?>" style="background:#fee2e2; color:#dc2626; text-decoration:none; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700;">Keluar</a>
         </div>
     </div>
 
@@ -292,6 +301,7 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                     <a href="index.php" style="font-size: 11px; font-weight: 700; color: #0284c7; text-decoration: none; background: #e0f2fe; padding: 4px 10px; border-radius: 6px;">🔄 Segarkan</a>
                 </div>
 
+                <div id="loketQueueWrap">
                 <?php if(!$daftar_antrean || mysqli_num_rows($daftar_antrean) == 0): ?>
                     <div style="text-align: center; color: #94a3b8; padding: 50px 20px;">
                         <div style="font-size: 36px; margin-bottom: 8px;">🎉</div>
@@ -299,6 +309,7 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                         <div style="font-size: 12px; margin-top: 4px;">Daftarkan pasien melalui form di sebelah kanan.</div>
                     </div>
                 <?php else: ?>
+                    <div style="overflow-x:auto;">
                     <table>
                         <thead>
                             <tr>
@@ -306,8 +317,9 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                                 <th>No. Antrean</th>
                                 <th>Nama Pasien</th>
                                 <th>Keluhan / Layanan</th>
-                                <th>Poli Tujuan</th>
+                                <th>Ruang Tujuan</th>
                                 <th>Status Antrean</th>
+                                <th style="text-align:right;">Panggil / Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -315,6 +327,8 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                             $no_a = 1;
                             while($antre = mysqli_fetch_assoc($daftar_antrean)): 
                                 $status = $antre['status_antrean'];
+                                $noJs = htmlspecialchars($antre['nomor_antrean'] ?: 'A-000', ENT_QUOTES);
+                                $loketJs = htmlspecialchars($antre['loket_meja'] ?: ($antre['poli_tujuan'] ?: 'Ruangan Pemeriksaan'), ENT_QUOTES);
                             ?>
                                 <tr>
                                     <td style="color:#94a3b8; font-weight:700;"><?php echo $no_a++; ?></td>
@@ -328,7 +342,7 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                                         <span style="color:#475569; font-size:12px;"><?php echo htmlspecialchars($antre['keluhan']); ?></span>
                                     </td>
                                     <td>
-                                        <span style="font-size:11.5px; color:#0284c7; font-weight:600;"><?php echo htmlspecialchars($antre['poli_tujuan'] ?: 'Poli Umum'); ?></span>
+                                        <span style="font-size:11.5px; color:#0284c7; font-weight:600;"><?php echo htmlspecialchars($antre['poli_tujuan'] ?: 'Ruangan Pemeriksaan'); ?></span>
                                     </td>
                                     <td>
                                         <?php 
@@ -345,11 +359,24 @@ $master_pasien = mysqli_query($koneksi, $query_master);
                                         }
                                         ?>
                                     </td>
+                                    <td style="text-align:right; white-space:nowrap;">
+                                        <?php if ($status === 'Menunggu' || $status === 'Dipanggil'): ?>
+                                            <button type="button" onclick="panggilDariLoket(<?php echo (int)$antre['id_kunjungan']; ?>, '<?php echo $noJs; ?>', '<?php echo $loketJs; ?>')" style="background:<?php echo $status === 'Dipanggil' ? '#f59e0b' : '#0284c7'; ?>; color:#fff; border:none; padding:5px 9px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">
+                                                <?php echo $status === 'Dipanggil' ? '🔁 Ulang' : '📢 Panggil'; ?>
+                                            </button>
+                                        <?php elseif ($status === 'Diperiksa'): ?>
+                                            <button type="button" onclick="ubahStatusLoket(<?php echo (int)$antre['id_kunjungan']; ?>, 'Selesai')" style="background:#16a34a; color:#fff; border:none; padding:5px 9px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">✅ Selesai</button>
+                                        <?php else: ?>
+                                            <span style="font-size:11px; color:#94a3b8;">-</span>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                             <?php endwhile; ?>
                         </tbody>
                     </table>
+                    </div>
                 <?php endif; ?>
+                </div>
             </div>
         </div>
 
@@ -464,8 +491,85 @@ $master_pasien = mysqli_query($koneksi, $query_master);
 
     </div>
 
-</body>
-</html>
+<script src="suara_antrean.js"></script>
+<script>
+function escHtmlLoket(str) {
+    return String(str || '').replace(/[&<>"']/g, function(m) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+    });
+}
 
+async function panggilDariLoket(idKunjungan, nomorAntrean, loketMeja) {
+    if (window.KlinikVoice) {
+        window.KlinikVoice.speak(nomorAntrean, loketMeja || 'Ruangan Pemeriksaan');
+    }
+    await ubahStatusLoket(idKunjungan, 'Dipanggil', loketMeja);
+}
+
+async function ubahStatusLoket(idKunjungan, statusTarget, loketMeja) {
+    try {
+        const fd = new FormData();
+        fd.append('aksi', 'update_status');
+        fd.append('id_kunjungan', idKunjungan);
+        fd.append('status', statusTarget);
+        fd.append('loket_meja', loketMeja || 'Ruangan Pemeriksaan');
+        const res = await fetch('api_antrean.php', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.status === 'success') {
+            await syncLoketQueue();
+        } else {
+            alert('Gagal: ' + (data.message || 'Tidak diketahui'));
+        }
+    } catch (e) {}
+}
+
+async function syncLoketQueue() {
+    try {
+        const res = await fetch('api_antrean.php?aksi=get_antrean_hari_ini&t=' + Date.now());
+        const data = await res.json();
+        if (data.status !== 'success') return;
+        const wrap = document.getElementById('loketQueueWrap');
+        if (!wrap) return;
+        const rows = data.antrean || [];
+        if (!rows.length) {
+            wrap.innerHTML = '<div style="text-align: center; color: #94a3b8; padding: 50px 20px;"><div style="font-size: 36px; margin-bottom: 8px;">🎉</div><strong>Belum ada antrean berjalan hari ini.</strong><div style="font-size: 12px; margin-top: 4px;">Daftarkan pasien melalui form di sebelah kanan.</div></div>';
+            return;
+        }
+        let bodyHtml = '';
+        rows.forEach((row, idx) => {
+            const st = row.status_antrean;
+            let badge = '<span class="badge badge-batal">✕ Batal</span>';
+            let aksiBtn = '<span style="font-size:11px; color:#94a3b8;">-</span>';
+            const noEsc = escHtmlLoket(row.nomor_antrean);
+            const loketEsc = escHtmlLoket(row.loket_meja);
+            if (st === 'Menunggu') {
+                badge = '<span class="badge badge-tunggu">⏳ Menunggu</span>';
+                aksiBtn = `<button type="button" onclick="panggilDariLoket(${row.id_kunjungan}, '${noEsc}', '${loketEsc}')" style="background:#0284c7; color:#fff; border:none; padding:5px 9px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">📢 Panggil</button>`;
+            } else if (st === 'Dipanggil') {
+                badge = '<span class="badge badge-dipanggil">📢 Dipanggil</span>';
+                aksiBtn = `<button type="button" onclick="panggilDariLoket(${row.id_kunjungan}, '${noEsc}', '${loketEsc}')" style="background:#f59e0b; color:#fff; border:none; padding:5px 9px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">🔁 Ulang</button>`;
+            } else if (st === 'Diperiksa') {
+                badge = '<span class="badge badge-periksa">🩺 Diperiksa</span>';
+                aksiBtn = `<button type="button" onclick="ubahStatusLoket(${row.id_kunjungan}, 'Selesai')" style="background:#16a34a; color:#fff; border:none; padding:5px 9px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer;">✅ Selesai</button>`;
+            } else if (st === 'Selesai') {
+                badge = '<span class="badge badge-selesai">✅ Selesai</span>';
+            }
+            bodyHtml += `
+                <tr>
+                    <td style="color:#94a3b8; font-weight:700;">${idx + 1}</td>
+                    <td><span class="nomor-pill">${noEsc}</span></td>
+                    <td><strong style="color:#0f172a; font-size:13px;">${escHtmlLoket(row.nama_lengkap)}</strong></td>
+                    <td><span style="color:#475569; font-size:12px;">${escHtmlLoket(row.keluhan)}</span></td>
+                    <td><span style="font-size:11.5px; color:#0284c7; font-weight:600;">${escHtmlLoket(row.poli_tujuan)}</span></td>
+                    <td>${badge}</td>
+                    <td style="text-align:right; white-space:nowrap;">${aksiBtn}</td>
+                </tr>
+            `;
+        });
+        wrap.innerHTML = `<div style="overflow-x:auto;"><table><thead><tr><th>No</th><th>No. Antrean</th><th>Nama Pasien</th><th>Keluhan / Layanan</th><th>Ruang Tujuan</th><th>Status Antrean</th><th style="text-align:right;">Panggil / Aksi</th></tr></thead><tbody>${bodyHtml}</tbody></table></div>`;
+    } catch (e) {}
+}
+setInterval(syncLoketQueue, 3000);
+</script>
 </body>
 </html>

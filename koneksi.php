@@ -1,9 +1,16 @@
 <?php
+// Mengatur zona waktu server ke WIB (Asia/Jakarta) agar tanggal antrean akurat saat di-deploy
+date_default_timezone_set('Asia/Jakarta');
+
 // Mencegah PHP melempar Uncaught mysqli_sql_exception yang menyebabkan fatal error
 mysqli_report(MYSQLI_REPORT_OFF);
 
-// 1. Menentukan Alamat dan Identitas Database Lokal XAMPP
-// Gunakan 127.0.0.1 agar lebih stabil di Windows (menghindari delay lookup IPv6 localhost)
+// ============================================================
+// KONFIGURASI DATABASE
+// - Saat di laptop lokal (XAMPP): biarkan nilai default di bawah.
+// - Saat di-deploy ke Hosting (cPanel/InfinityFree): ubah 4 baris
+//   berikut sesuai MySQL Host, Username, Password, dan Nama DB hosting.
+// ============================================================
 $host     = "127.0.0.1";     
 $username = "root";          
 $password = "";              
